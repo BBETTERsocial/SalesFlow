@@ -31,5 +31,25 @@ export function outcomeLabel(outcome: string) {
 }
 
 export function statusLabel(status: string) {
-  return status.replaceAll("_", " ");
+  const labels: Record<string, string> = {
+    new: "New",
+    assigned: "In Progress",
+    callback_scheduled: "Call Back",
+    retry_scheduled: "Not Answered",
+    closed_won: "Ordered",
+    not_interested: "Not Interested",
+    unreachable: "Unreachable",
+    closed_other: "Other",
+    admin_review: "Admin Review",
+    invalid_phone: "Invalid Phone",
+    do_not_contact: "Do Not Contact",
+    ORDERED: "Ordered",
+    NOT_ANSWERED: "Not Answered",
+    CALL_BACK: "Call Back",
+    NOT_INTERESTED: "Not Interested",
+    OTHER: "Other",
+    UNREACHABLE: "Unreachable",
+    IN_PROGRESS: "In Progress",
+  };
+  return labels[status] ?? status.replaceAll("_", " ");
 }

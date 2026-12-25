@@ -1,12 +1,13 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
-export function LoginForm() {
+export function LoginForm({ disabled }: { disabled?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(disabled ? "This account is disabled. Contact Admin." : "");
   const [pending, setPending] = useState(false);
 
   async function onSubmit(event: FormEvent) {
@@ -26,6 +27,18 @@ export function LoginForm() {
       return;
     }
 
+    const { data: profile } = await supabase.rpc("get_session_profile");
+    if (profile?.approval_status === "PENDING") {
+      window.location.assign("/pending");
+      return;
+    }
+    if (profile && profile.is_active === false) {
+      await supabase.auth.signOut();
+      setError("This account is disabled. Contact Admin.");
+      setPending(false);
+      return;
+    }
+
     window.location.assign("/");
   }
 
@@ -35,9 +48,7 @@ export function LoginForm() {
       className="rounded-[28px] border border-line bg-surface p-8 shadow-[0_20px_60px_rgba(28,36,33,0.06)] md:p-10"
     >
       <h2 className="font-[family-name:var(--font-display)] text-3xl">Sign in</h2>
-      <p className="mt-2 text-muted">
-        Use the email and password created by your admin.
-      </p>
+      <p className="mt-2 text-muted">Agents can also create an account and wait for Admin approval.</p>
 
       <label className="mt-8 block text-sm font-semibold">
         Email
@@ -64,9 +75,7 @@ export function LoginForm() {
       </label>
 
       {error ? (
-        <p className="mt-4 rounded-2xl bg-[#f8e8e6] px-4 py-3 text-sm text-danger">
-          {error}
-        </p>
+        <p className="mt-4 rounded-2xl bg-[#f8e8e6] px-4 py-3 text-sm text-danger">{error}</p>
       ) : null}
 
       <button
@@ -76,6 +85,12 @@ export function LoginForm() {
       >
         {pending ? "Signing in..." : "Sign in"}
       </button>
+      <p className="mt-4 text-sm text-muted">
+        New agent?{" "}
+        <Link className="font-semibold text-brand" href="/signup">
+          Create an account
+        </Link>
+      </p>
     </form>
   );
 }

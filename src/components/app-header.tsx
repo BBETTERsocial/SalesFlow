@@ -1,15 +1,26 @@
 "use client";
 
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { GuideButton } from "@/components/guide-button";
+import { LeaderboardButton } from "@/components/leaderboard-button";
 
 export function AppHeader({
   name,
   role,
   eyebrow,
+  page,
+  tabs,
+  currentTab,
+  basePath,
 }: {
   name: string;
   role: string;
   eyebrow: string;
+  page: string;
+  tabs: { id: string; label: string }[];
+  currentTab: string;
+  basePath: string;
 }) {
   async function signOut() {
     const supabase = createClient();
@@ -21,14 +32,11 @@ export function AppHeader({
     <header className="border-b border-line bg-surface/90 backdrop-blur">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">
-            {eyebrow}
-          </p>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl">
-            SalesFlow
-          </h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">{eyebrow}</p>
+          <h1 className="font-[family-name:var(--font-display)] text-2xl">SalesFlow</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <GuideButton page={page} />
           <div className="text-right">
             <p className="font-semibold">{name}</p>
             <p className="text-sm capitalize text-muted">{role}</p>
@@ -42,6 +50,20 @@ export function AppHeader({
           </button>
         </div>
       </div>
+      <nav className="mx-auto flex w-full max-w-6xl gap-2 px-5 pb-4">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.id}
+            href={`${basePath}?tab=${tab.id}`}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${
+              currentTab === tab.id ? "bg-brand text-white" : "border border-line"
+            }`}
+          >
+            {tab.label}
+          </Link>
+        ))}
+        <LeaderboardButton variant="tab" />
+      </nav>
     </header>
   );
 }

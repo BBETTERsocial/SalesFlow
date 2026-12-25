@@ -4,6 +4,16 @@ export type Remark = {
   created_at: string;
 };
 
+export type SessionProfile = {
+  id: string;
+  full_name: string;
+  email: string;
+  role: "admin" | "agent";
+  is_active: boolean;
+  approval_status: "PENDING" | "APPROVED";
+  presence: "available" | "on_break";
+};
+
 export type ActiveLead = {
   lead_id: number;
   customer_id: number;
@@ -18,15 +28,10 @@ export type ActiveLead = {
   customer_name: string | null;
   phone: string | null;
   promised_callback_at: string | null;
-  prior_remarks: Remark[];
-};
-
-export type Followup = {
-  id: number;
-  lead_id: number;
-  kind: string;
-  due_at: string;
   last_remark: string | null;
+  lead_type: "UNIQUE" | "CALL_BACK" | "RETRY";
+  last_attempt_at: string | null;
+  prior_remarks: Remark[];
 };
 
 export type AgentHome = {
@@ -37,75 +42,104 @@ export type AgentHome = {
     presence: "available" | "on_break";
   };
   active_lead: ActiveLead | null;
-  followups: {
-    overdue: Followup[];
-    today: Followup[];
-    upcoming: Followup[];
-  };
   next_callback_at: string | null;
-  stats: {
-    handled_leads: number;
-    callback: number;
-    order_confirmed: number;
-    no_answer: number;
-    not_interested: number;
-    wrong_number: number;
-    other: number;
-    confirmed_orders: number;
-    confirmed_sales: number;
-    conversion: number | null;
-  };
 };
 
-export type AdminAgent = {
+export type DayMetrics = {
+  unique_leads: number;
+  callback_leads: number;
+  handled_leads: number;
+  unique_orders: number;
+  callback_orders: number;
+  orders: number;
+  answered_calls: number;
+  total_calls: number;
+  unique_calls: number;
+  todays_callbacks: number;
+  past_callbacks_done: number;
+  conversion: number | null;
+};
+
+export type AdminDashboard = {
+  orders_today: number;
+  conversion: number | null;
+  unique_leads: number;
+  callback_leads: number;
+  total_leads: number;
+  unique_calls: number;
+  todays_callbacks: number;
+  past_callbacks_done: number;
+};
+
+export type PendingAgent = {
+  id: string;
+  full_name: string;
+  email: string;
+  created_at: string;
+};
+
+export type AdminAgentRow = {
   id: string;
   full_name: string;
   email: string;
   is_active: boolean;
-  presence: string;
-  last_seen_at: string | null;
-  status: "working" | "available" | "on_break" | "offline" | "disabled";
-  current_lead_id: number | null;
-  assigned_at: string | null;
-  callbacks_due: number;
-  orders_today: number;
-  sales_today: number;
+  activity: "Available" | "Break";
+  metrics: DayMetrics;
 };
 
-export type AdminOverview = {
-  today: string;
-  kpis: {
-    available_leads: number;
-    active_assignments: number;
-    overdue_callbacks: number;
-    confirmed_orders: number;
-    confirmed_sales: number;
-  };
-  agents: AdminAgent[];
+export type AdminAgentsResponse = {
+  pending: PendingAgent[];
+  total: number;
+  rows: AdminAgentRow[];
 };
 
-export type LeadRow = {
+export type AdminLeadRow = {
   lead_id: number;
-  customer_name: string | null;
+  name: string | null;
   phone: string;
-  product: string;
-  source: string | null;
   status: string;
-  attempt_count: number;
-  agent_name: string | null;
-  created_at: string;
+  reason: string | null;
+  assigned_to: string | null;
+  assigned_start_at: string | null;
+  assigned_end_at: string | null;
+  assigned_in_progress: boolean;
+  callback_status: string;
+  callback_at: string | null;
 };
 
-export type AdminFollowup = {
-  id: number;
+export type AdminCallbackRow = {
   lead_id: number;
-  kind: string;
-  due_at: string;
-  last_remark: string | null;
+  name: string | null;
+  phone: string;
+  agent_name: string;
+  callback_at: string;
+  reason: string | null;
+  status: "Pending" | "Completed" | "Overdue";
+};
+
+export type AgentHistoryRow = {
+  lead_id: number;
+  name: string | null;
+  phone: string;
+  lead_type: "Unique" | "Call Back";
+  status: string;
+  timeline: string[] | null;
+};
+
+export type AgentCallbackRow = {
+  lead_id: number;
+  name: string | null;
+  phone: string;
+  first_called: string | null;
+  reason: string | null;
+  callback_at: string;
+};
+
+export type LeaderboardRow = {
   agent_id: string;
   agent_name: string;
-  overdue: boolean;
-  customer_name: string | null;
-  phone: string;
-  product: string;
+  orders: number;
+  conversion: number | null;
+  handled_leads: number;
+  is_self: boolean;
 };

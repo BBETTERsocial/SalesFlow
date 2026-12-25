@@ -1,294 +1,285 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatInr, formatIst, statusLabel } from "@/lib/format";
-import type { AdminFollowup, AdminOverview, LeadRow } from "@/lib/types";
+import { formatIst, statusLabel } from "@/lib/format";
+import type {
+  AdminAgentsResponse,
+  AdminCallbackRow,
+  AdminDashboard,
+  AdminLeadRow,
+} from "@/lib/types";
 
 export function AdminDesk({
-  overview,
+  tab,
+  dashboard,
+  agents,
   leads,
-  followups,
+  callbacks,
+  assigned,
+  callbackScope,
+  callbackDate,
+  page,
 }: {
-  overview: AdminOverview;
-  leads: LeadRow[];
-  followups: AdminFollowup[];
+  tab: string;
+  dashboard: AdminDashboard;
+  agents: AdminAgentsResponse;
+  leads: AdminLeadRow[];
+  callbacks: AdminCallbackRow[];
+  assigned: boolean;
+  callbackScope: string;
+  callbackDate: string;
+  page: number;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const [query, setQuery] = useState("");
-  const [overviewState, setOverviewState] = useState(overview);
+  const [agentState, setAgentState] = useState(agents);
   const [leadRows, setLeadRows] = useState(leads);
-  const [followupRows, setFollowupRows] = useState(followups);
-  const [toggleReason, setToggleReason] = useState<Record<string, string>>({});
+  const [assignedOnly, setAssignedOnly] = useState(assigned);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
 
-  async function refreshOverview() {
-    const { data, error: overviewError } = await supabase.rpc("get_admin_overview");
-    if (overviewError || !data) {
-      setError(overviewError?.message ?? "Could not refresh the admin overview.");
+  async function refreshAgents() {
+    const { data, error: agentsError } = await supabase.rpc("get_admin_agents", { p_page: page, p_limit: 20 });
+    if (agentsError || !data) {
+      setError(agentsError?.message ?? "Could not refresh agents.");
       return;
     }
-    setOverviewState(data as AdminOverview);
+    setAgentState(data as AdminAgentsResponse);
   }
 
-  async function searchLeads(event: FormEvent) {
-    event.preventDefault();
+  async function approve(id: string) {
     setPending(true);
-    setError("");
-    const { data, error: searchError } = await supabase.rpc("admin_search_leads", {
-      p_query: query,
-      p_limit: 20,
-      p_offset: 0,
-    });
+    const { error: approveError } = await supabase.rpc("admin_approve_agent", { p_agent_id: id });
     setPending(false);
-    if (searchError) {
-      setError(searchError.message);
+    if (approveError) {
+      setError(approveError.message);
       return;
     }
-    setLeadRows(((data as { rows?: LeadRow[] })?.rows ?? []) as LeadRow[]);
+    setMessage("Agent accepted.");
+    await refreshAgents();
   }
 
-  async function addLead(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function reject(id: string) {
     setPending(true);
-    setError("");
-    setMessage("");
-    const { error: addError } = await supabase.rpc("admin_add_lead", {
-      p_full_name: String(form.get("full_name") ?? ""),
-      p_phone: String(form.get("phone") ?? ""),
-      p_product: String(form.get("product") ?? ""),
-      p_enquiry: String(form.get("enquiry") ?? ""),
-      p_source: String(form.get("source") ?? "Admin"),
-      p_language: String(form.get("language") ?? ""),
-    });
+    const { error: rejectError } = await supabase.rpc("admin_reject_agent", { p_agent_id: id });
     setPending(false);
-    if (addError) {
-      setError(addError.message);
+    if (rejectError) {
+      setError(rejectError.message);
       return;
     }
-    event.currentTarget.reset();
-    setMessage("Lead added and ready for fetch.");
-    const { data } = await supabase.rpc("admin_search_leads", {
-      p_query: "",
-      p_limit: 20,
-      p_offset: 0,
-    });
-    setLeadRows(((data as { rows?: LeadRow[] })?.rows ?? []) as LeadRow[]);
+    setMessage("Agent rejected and removed.");
+    await refreshAgents();
   }
 
-  async function transfer(event: FormEvent<HTMLFormElement>, callbackId: number) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function toggleAccess(id: string, nextActive: boolean) {
     setPending(true);
-    setError("");
-    const { error: transferError } = await supabase.rpc("admin_transfer_callback", {
-      p_callback_id: callbackId,
-      p_to_agent: String(form.get("agent_id")),
-      p_reason: String(form.get("reason") ?? ""),
-    });
-    setPending(false);
-    if (transferError) {
-      setError(transferError.message);
-      return;
-    }
-    const { data } = await supabase.rpc("admin_list_followups");
-    setFollowupRows((data as AdminFollowup[]) ?? []);
-    setMessage("Follow-up transferred.");
-  }
-
-  async function setAgentActive(agentId: string, nextActive: boolean) {
-    const reason = (toggleReason[agentId] ?? "").trim();
-    if (!reason) {
-      setError("Add a reason before changing agent access.");
-      return;
-    }
-    setPending(true);
-    setError("");
-    setMessage("");
     const { error: toggleError } = await supabase.rpc("admin_set_agent_active", {
-      p_agent_id: agentId,
+      p_agent_id: id,
       p_is_active: nextActive,
-      p_reason: reason,
+      p_reason: nextActive ? "Admin enabled agent access" : "Admin disabled agent access",
     });
     setPending(false);
     if (toggleError) {
       setError(toggleError.message);
       return;
     }
-    setToggleReason((current) => ({ ...current, [agentId]: "" }));
-    setMessage(nextActive ? "Agent activated." : "Agent deactivated. Unfinished work moved to admin review.");
-    await refreshOverview();
+    await refreshAgents();
   }
 
-  return (
-    <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-6">
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Kpi label="Available leads" value={String(overviewState.kpis.available_leads)} />
-        <Kpi label="Active assignments" value={String(overviewState.kpis.active_assignments)} />
-        <Kpi label="Overdue callbacks" value={String(overviewState.kpis.overdue_callbacks)} hint="Live count" />
-        <Kpi label="Orders today" value={String(overviewState.kpis.confirmed_orders)} />
-        <Kpi label="Sales today" value={formatInr(overviewState.kpis.confirmed_sales)} />
-      </section>
+  async function toggleAssigned() {
+    const next = !assignedOnly;
+    setAssignedOnly(next);
+    const { data, error: leadsError } = await supabase.rpc("get_admin_leads", { p_assigned: next });
+    if (leadsError) {
+      setError(leadsError.message);
+      return;
+    }
+    setLeadRows((data as AdminLeadRow[]) ?? []);
+  }
 
-      <section className="rounded-[28px] border border-line bg-surface p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl">Agent activity</h2>
-        <p className="mt-1 text-sm text-muted">Today is shown in India Standard Time.</p>
-        <div className="mt-4 overflow-x-auto">
+  if (tab === "agents") {
+    return (
+      <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-6">
+        <section className="rounded-[28px] border border-line bg-surface p-5">
+          <h2 className="font-[family-name:var(--font-display)] text-2xl">Pending Approvals</h2>
+          <div className="mt-4 space-y-3">
+            {agentState.pending.length === 0 ? <p className="text-sm text-muted">No pending signups.</p> : null}
+            {agentState.pending.map((agent) => (
+              <div key={agent.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-bg px-4 py-3">
+                <div>
+                  <p className="font-semibold">{agent.full_name}</p>
+                  <p className="text-sm text-muted">{agent.email}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white" type="button" disabled={pending} onClick={() => approve(agent.id)}>Accept</button>
+                  <button className="rounded-full border border-line px-4 py-2 text-sm font-semibold" type="button" disabled={pending} onClick={() => reject(agent.id)}>Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="overflow-x-auto rounded-[28px] border border-line bg-surface p-5">
           <table className="min-w-full text-left text-sm">
             <thead className="text-muted">
               <tr>
-                <th className="px-3 py-2 font-semibold">Agent</th>
-                <th className="px-3 py-2 font-semibold">Status</th>
-                <th className="px-3 py-2 font-semibold">Current lead</th>
-                <th className="px-3 py-2 font-semibold">Due now</th>
-                <th className="px-3 py-2 font-semibold">Orders</th>
-                <th className="px-3 py-2 font-semibold">Sales</th>
-                <th className="px-3 py-2 font-semibold">Access</th>
+                <th className="px-3 py-2">Name</th>
+                <th className="px-3 py-2">Activity</th>
+                <th className="px-3 py-2">Today Leads</th>
+                <th className="px-3 py-2">Assigned Leads</th>
+                <th className="px-3 py-2">Orders</th>
+                <th className="px-3 py-2">Calls</th>
+                <th className="px-3 py-2">Call Backs</th>
+                <th className="px-3 py-2">Access Toggle</th>
               </tr>
             </thead>
             <tbody>
-              {overviewState.agents.map((agent) => (
+              {agentState.rows.map((agent) => (
                 <tr key={agent.id} className="border-t border-line">
                   <td className="px-3 py-3 font-semibold">{agent.full_name}</td>
-                  <td className="px-3 py-3 capitalize">{statusLabel(agent.status)}</td>
-                  <td className="px-3 py-3">{agent.current_lead_id ?? "—"}</td>
-                  <td className="px-3 py-3">{agent.callbacks_due}</td>
-                  <td className="px-3 py-3">{agent.orders_today}</td>
-                  <td className="px-3 py-3">{formatInr(agent.sales_today)}</td>
+                  <td className="px-3 py-3">{agent.activity}</td>
+                  <td className="px-3 py-3">{agent.metrics.handled_leads}</td>
+                  <td className="px-3 py-3">{agent.metrics.unique_leads} | {agent.metrics.callback_leads}</td>
+                  <td className="px-3 py-3">{agent.metrics.unique_orders} | {agent.metrics.callback_orders}</td>
+                  <td className="px-3 py-3">{agent.metrics.answered_calls} / {agent.metrics.total_calls}</td>
+                  <td className="px-3 py-3">{agent.metrics.todays_callbacks} | {agent.metrics.past_callbacks_done}</td>
                   <td className="px-3 py-3">
-                    <div className="flex min-w-[16rem] flex-col gap-2">
-                      <input
-                        className="rounded-xl border border-line px-3 py-2"
-                        value={toggleReason[agent.id] ?? ""}
-                        onChange={(event) =>
-                          setToggleReason((current) => ({
-                            ...current,
-                            [agent.id]: event.target.value,
-                          }))
-                        }
-                        placeholder="Reason"
-                      />
-                      <button
-                        className="rounded-full border border-line px-3 py-2 text-sm font-semibold disabled:opacity-50"
-                        type="button"
-                        disabled={pending}
-                        onClick={() => setAgentActive(agent.id, !agent.is_active)}
-                      >
-                        {agent.is_active ? "Deactivate" : "Activate"}
-                      </button>
-                    </div>
+                    <button className="rounded-full border border-line px-3 py-2 text-sm font-semibold" type="button" disabled={pending} onClick={() => toggleAccess(agent.id, !agent.is_active)}>
+                      {agent.is_active ? "Disable" : "Enable"}
+                    </button>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      </section>
-
-      <section className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-        <form onSubmit={addLead} className="rounded-[28px] border border-line bg-surface p-5">
-          <h2 className="font-[family-name:var(--font-display)] text-2xl">Add lead</h2>
-          <p className="mt-1 text-sm text-muted">A valid Indian mobile and product are required.</p>
-          <div className="mt-4 grid gap-3">
-            <input className="rounded-2xl border border-line px-4 py-3" name="full_name" placeholder="Customer name" />
-            <input className="rounded-2xl border border-line px-4 py-3" name="phone" placeholder="Mobile number" required />
-            <input className="rounded-2xl border border-line px-4 py-3" name="product" placeholder="Product" required />
-            <input className="rounded-2xl border border-line px-4 py-3" name="language" placeholder="Language" />
-            <input className="rounded-2xl border border-line px-4 py-3" name="source" placeholder="Source" defaultValue="Admin" />
-            <textarea className="min-h-24 rounded-2xl border border-line px-4 py-3" name="enquiry" placeholder="Enquiry" />
+          <div className="mt-4 flex items-center justify-between text-sm">
+            <p className="text-muted">
+              Page {page} · {agentState.total} approved agents
+            </p>
+            <div className="flex gap-2">
+              {page > 1 ? (
+                <a className="rounded-full border border-line px-3 py-2 font-semibold" href={`/admin?tab=agents&page=${page - 1}`}>
+                  Previous
+                </a>
+              ) : null}
+              {page * 20 < agentState.total ? (
+                <a className="rounded-full border border-line px-3 py-2 font-semibold" href={`/admin?tab=agents&page=${page + 1}`}>
+                  Next
+                </a>
+              ) : null}
+            </div>
           </div>
-          <button className="mt-4 rounded-2xl bg-brand px-4 py-3 font-semibold text-white" disabled={pending} type="submit">
-            Add lead
+        </section>
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {message ? <p className="text-sm text-ok">{message}</p> : null}
+      </main>
+    );
+  }
+
+  if (tab === "leads") {
+    return (
+      <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-6">
+        <div className="flex items-center justify-between rounded-[28px] border border-line bg-surface p-5">
+          <p className="font-semibold">{assignedOnly ? "Assigned" : "Not Assigned"}</p>
+          <button className="rounded-full border border-line px-4 py-2 text-sm font-semibold" type="button" onClick={() => void toggleAssigned()}>
+            Assigned / Not Assigned
           </button>
+        </div>
+        <LeadTable rows={leadRows} />
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {message ? <p className="text-sm text-ok">{message}</p> : null}
+      </main>
+    );
+  }
+
+  if (tab === "callbacks") {
+    return (
+      <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-6">
+        <form className="flex flex-wrap gap-2 rounded-[28px] border border-line bg-surface p-5">
+          <a className={`rounded-full px-4 py-2 text-sm font-semibold ${callbackScope === "today" ? "bg-brand text-white" : "border border-line"}`} href="/admin?tab=callbacks&scope=today">Today</a>
+          <a className={`rounded-full px-4 py-2 text-sm font-semibold ${callbackScope === "past" ? "bg-brand text-white" : "border border-line"}`} href="/admin?tab=callbacks&scope=past">Past</a>
+          <input className="rounded-2xl border border-line px-3 py-2" type="date" name="date" defaultValue={callbackDate} />
+          <input type="hidden" name="tab" value="callbacks" />
+          <input type="hidden" name="scope" value="past" />
+          <button className="rounded-full border border-line px-4 py-2 text-sm font-semibold" type="submit">Apply date</button>
         </form>
-
-        <div className="rounded-[28px] border border-line bg-surface p-5">
-          <h2 className="font-[family-name:var(--font-display)] text-2xl">Lead directory</h2>
-          <form onSubmit={searchLeads} className="mt-4 flex gap-2">
-            <input
-              className="w-full rounded-2xl border border-line px-4 py-3"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search phone or lead ID"
-            />
-            <button className="rounded-2xl border border-line px-4 py-3 font-semibold" type="submit">
-              Search
-            </button>
-          </form>
-          <ul className="mt-4 space-y-2">
-            {leadRows.map((lead) => (
-              <li key={lead.lead_id} className="rounded-2xl bg-bg px-4 py-3 text-sm">
-                <p className="font-semibold">
-                  Lead {lead.lead_id} · {lead.customer_name || "Customer"}
-                </p>
-                <p className="text-muted">
-                  {lead.phone} · {lead.product} · {statusLabel(lead.status)}
-                </p>
-              </li>
-            ))}
-          </ul>
+        <div className="overflow-x-auto rounded-[28px] border border-line bg-surface p-5">
+          <table className="min-w-full text-left text-sm">
+            <thead className="text-muted">
+              <tr>
+                <th className="px-3 py-2">Lead Name</th>
+                <th className="px-3 py-2">Phone Number</th>
+                <th className="px-3 py-2">Assigned Agent</th>
+                <th className="px-3 py-2">When to Call</th>
+                <th className="px-3 py-2">Reason / Remark</th>
+                <th className="px-3 py-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {callbacks.map((row) => (
+                <tr key={`${row.lead_id}-${row.callback_at}`} className="border-t border-line">
+                  <td className="px-3 py-3">{row.name || "Customer"}</td>
+                  <td className="px-3 py-3">{row.phone}</td>
+                  <td className="px-3 py-3">{row.agent_name}</td>
+                  <td className="px-3 py-3">{formatIst(row.callback_at)}</td>
+                  <td className="px-3 py-3">{row.reason || "—"}</td>
+                  <td className="px-3 py-3">{row.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </section>
+      </main>
+    );
+  }
 
-      <section className="rounded-[28px] border border-line bg-surface p-5">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl">Follow-ups</h2>
-        <p className="mt-1 text-sm text-muted">Transfer overdue or unattended work with a reason. Due time stays the same.</p>
-        <div className="mt-4 space-y-3">
-          {followupRows.map((item) => (
-            <form
-              key={item.id}
-              onSubmit={(event) => transfer(event, item.id)}
-              className="rounded-2xl bg-bg p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-semibold">
-                    Lead {item.lead_id} · {item.customer_name || "Customer"}
-                  </p>
-                  <p className="text-sm text-muted">
-                    {item.agent_name} · {formatIst(item.due_at)} · {item.overdue ? "Overdue" : "Open"}
-                  </p>
-                  <p className="mt-1 text-sm">{item.last_remark}</p>
-                </div>
-              </div>
-              <div className="mt-3 grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-                <select className="rounded-2xl border border-line px-3 py-2" name="agent_id" defaultValue={item.agent_id}>
-                  {overviewState.agents
-                    .filter((agent) => agent.is_active)
-                    .map((agent) => (
-                      <option key={agent.id} value={agent.id}>
-                        {agent.full_name}
-                      </option>
-                    ))}
-                </select>
-                <input className="rounded-2xl border border-line px-3 py-2" name="reason" placeholder="Transfer reason" required />
-                <button className="rounded-2xl border border-line px-4 py-2 font-semibold" disabled={pending} type="submit">
-                  Transfer
-                </button>
-              </div>
-            </form>
-          ))}
-        </div>
-      </section>
-
-      {error ? <p className="rounded-2xl bg-[#f8e8e6] px-4 py-3 text-sm text-danger">{error}</p> : null}
-      {message ? <p className="rounded-2xl bg-[#e5f4ec] px-4 py-3 text-sm text-ok">{message}</p> : null}
+  return (
+    <main className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-6 sm:grid-cols-2 xl:grid-cols-3">
+      <Kpi label="Total Orders Today" value={String(dashboard.orders_today)} />
+      <Kpi label="Total Conversion Rate" value={dashboard.conversion == null ? "—" : `${dashboard.conversion}%`} />
+      <Kpi label="Total Leads" value={String(dashboard.total_leads)} hint={`Unique ${dashboard.unique_leads} · Call Back ${dashboard.callback_leads}`} />
+      <Kpi label="Total Calls (Unique)" value={String(dashboard.unique_calls)} />
+      <Kpi label="Call Backs" value={String(dashboard.todays_callbacks + dashboard.past_callbacks_done)} hint={`Today ${dashboard.todays_callbacks} · Past done ${dashboard.past_callbacks_done}`} />
     </main>
   );
 }
 
-function Kpi({
-  label,
-  value,
-  hint,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-}) {
+function LeadTable({ rows }: { rows: AdminLeadRow[] }) {
+  return (
+    <div className="overflow-x-auto rounded-[28px] border border-line bg-surface p-5">
+      <table className="min-w-full text-left text-sm">
+        <thead className="text-muted">
+          <tr>
+            <th className="px-3 py-2">Name</th>
+            <th className="px-3 py-2">Phone Number</th>
+            <th className="px-3 py-2">Status</th>
+            <th className="px-3 py-2">Reason / Remark</th>
+            <th className="px-3 py-2">Assigned To</th>
+            <th className="px-3 py-2">Start Time</th>
+            <th className="px-3 py-2">End Time</th>
+            <th className="px-3 py-2">Call Back Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.lead_id} className="border-t border-line">
+              <td className="px-3 py-3">{row.name || "Customer"}</td>
+              <td className="px-3 py-3">{row.phone}</td>
+              <td className="px-3 py-3">{statusLabel(row.status)}</td>
+              <td className="px-3 py-3">{row.reason || "—"}</td>
+              <td className="px-3 py-3">{row.assigned_to || "—"}</td>
+              <td className="px-3 py-3">{row.assigned_to ? formatIst(row.assigned_start_at) : "—"}</td>
+              <td className="px-3 py-3">{row.assigned_to ? (row.assigned_in_progress ? "In Progress" : formatIst(row.assigned_end_at)) : "—"}</td>
+              <td className="px-3 py-3">{row.callback_status} {row.callback_at ? `· ${formatIst(row.callback_at)}` : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-[24px] border border-line bg-surface p-4">
       <p className="text-sm text-muted">{label}</p>
