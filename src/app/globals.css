@@ -37,19 +37,38 @@ body {
   min-height: 100%;
 }
 
+html {
+  scroll-behavior: auto;
+  overflow-y: auto;
+}
+
 body {
   background:
     radial-gradient(circle at top left, rgba(15, 107, 97, 0.08), transparent 28%),
     var(--bg);
   color: var(--ink);
   font-family: var(--font-sans), sans-serif;
+  overflow-x: hidden;
 }
 
 button,
 input,
 select,
-textarea {
+textarea,
+a {
   font: inherit;
+  touch-action: manipulation;
+}
+
+button,
+a {
+  cursor: pointer;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 .checkbox {

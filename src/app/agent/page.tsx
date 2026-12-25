@@ -1,16 +1,10 @@
 import { redirect } from "next/navigation";
 import { AgentDesk } from "@/components/agent-desk";
-import { AppHeader } from "@/components/app-header";
 import { Heartbeat } from "@/components/heartbeat";
 import { requireProfile } from "@/lib/auth";
 import type { AgentCallbackRow, AgentHistoryRow, AgentHome, DayMetrics } from "@/lib/types";
 
-const tabs = [
-  { id: "db", label: "Dashboard" },
-  { id: "active", label: "Active" },
-  { id: "history", label: "History" },
-  { id: "callbacks", label: "Call Backs" },
-];
+const tabs = ["db", "active", "history", "callbacks"] as const;
 
 export default async function AgentPage({
   searchParams,
@@ -21,7 +15,7 @@ export default async function AgentPage({
   if (profile.role !== "agent") redirect("/admin");
 
   const params = await searchParams;
-  const tab = tabs.some((item) => item.id === params.tab) ? params.tab! : "db";
+  const tab = tabs.includes(params.tab as (typeof tabs)[number]) ? params.tab! : "db";
 
   const [homeResult, dashboardResult, historyResult, callbacksResult] = await Promise.all([
     supabase.rpc("get_agent_home"),
@@ -42,17 +36,9 @@ export default async function AgentPage({
   return (
     <>
       <Heartbeat />
-      <AppHeader
-        name={profile.full_name}
-        role="Agent"
-        eyebrow="Agent desk"
-        page={`agent-${tab}`}
-        tabs={tabs}
-        currentTab={tab}
-        basePath="/agent"
-      />
       <AgentDesk
-        tab={tab}
+        initialTab={tab}
+        name={profile.full_name}
         initialHome={homeResult.data as AgentHome}
         dashboard={(dashboardResult.data as DayMetrics) ?? emptyMetrics}
         history={(historyResult.data as AgentHistoryRow[]) ?? []}

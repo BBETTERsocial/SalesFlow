@@ -1,8 +1,10 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { AppHeader } from "@/components/app-header";
 import { createClient } from "@/lib/supabase/client";
 import { formatIst, statusLabel } from "@/lib/format";
+import { useDeskTab } from "@/lib/use-desk-tab";
 import type {
   ActiveLead,
   AgentCallbackRow,
@@ -10,6 +12,14 @@ import type {
   AgentHome,
   DayMetrics,
 } from "@/lib/types";
+
+const agentTabs = [
+  { id: "db", label: "Dashboard" },
+  { id: "active", label: "Active" },
+  { id: "history", label: "History" },
+  { id: "callbacks", label: "Call Backs" },
+] as const;
+const agentTabIds = agentTabs.map((item) => item.id);
 
 const outcomes = [
   { id: "order_confirmed", title: "Ordered" },
@@ -22,21 +32,27 @@ const outcomes = [
 type OutcomeId = (typeof outcomes)[number]["id"];
 
 export function AgentDesk({
-  tab,
+  initialTab,
+  name,
   initialHome,
   dashboard,
   history,
   callbacks,
 }: {
-  tab: string;
+  initialTab: string;
+  name: string;
   initialHome: AgentHome;
   dashboard: DayMetrics;
   history: AgentHistoryRow[];
   callbacks: AgentCallbackRow[];
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const { tab, changeTab } = useDeskTab(initialTab, agentTabIds, "/agent");
   const [home, setHome] = useState(initialHome);
   const [lead, setLead] = useState<ActiveLead | null>(initialHome.active_lead);
+  const [dashboardState, setDashboardState] = useState(dashboard);
+  const [historyRows, setHistoryRows] = useState(history);
+  const [callbackRows, setCallbackRows] = useState(callbacks);
   const [outcome, setOutcome] = useState<OutcomeId | "">("");
   const [remark, setRemark] = useState("");
   const [callbackAt, setCallbackAt] = useState("");
@@ -45,14 +61,22 @@ export function AgentDesk({
   const [pending, setPending] = useState(false);
 
   async function refreshHome() {
-    const { data, error: homeError } = await supabase.rpc("get_agent_home");
-    if (homeError || !data) {
-      setError(homeError?.message ?? "Could not refresh the desk.");
+    const [homeResult, dashboardResult, historyResult, callbacksResult] = await Promise.all([
+      supabase.rpc("get_agent_home"),
+      supabase.rpc("get_agent_dashboard"),
+      supabase.rpc("get_agent_history"),
+      supabase.rpc("get_agent_callbacks"),
+    ]);
+    if (homeResult.error || !homeResult.data) {
+      setError(homeResult.error?.message ?? "Could not refresh the desk.");
       return;
     }
-    const next = data as AgentHome;
+    const next = homeResult.data as AgentHome;
     setHome(next);
     setLead(next.active_lead);
+    if (dashboardResult.data) setDashboardState(dashboardResult.data as DayMetrics);
+    if (historyResult.data) setHistoryRows(historyResult.data as AgentHistoryRow[]);
+    if (callbacksResult.data) setCallbackRows(callbacksResult.data as AgentCallbackRow[]);
   }
 
   async function fetchLead() {
@@ -127,55 +151,78 @@ export function AgentDesk({
     await refreshHome();
   }
 
+  const header = (
+    <AppHeader
+      name={name}
+      role="Agent"
+      eyebrow="Agent desk"
+      page={`agent-${tab}`}
+      tabs={[...agentTabs]}
+      currentTab={tab}
+      onTabChange={changeTab}
+    />
+  );
+
   if (tab === "db") {
     return (
-      <main className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-6 sm:grid-cols-2 xl:grid-cols-3">
-        <Kpi label="Orders" value={String(dashboard.orders)} hint={`New ${dashboard.unique_orders} · Call Back ${dashboard.callback_orders}`} />
-        <Kpi label="Calls" value={`${dashboard.answered_calls} / ${dashboard.total_calls}`} hint="Answered / Total" />
-        <Kpi label="Conversion Rate" value={dashboard.conversion == null ? "—" : `${dashboard.conversion}%`} />
-        <Kpi label="Call Backs" value={String(dashboard.todays_callbacks + dashboard.past_callbacks_done)} hint={`Today ${dashboard.todays_callbacks} · Past done ${dashboard.past_callbacks_done}`} />
-        <Kpi label="Handled Leads" value={String(dashboard.handled_leads)} hint={`New ${dashboard.unique_leads} · Due Call Back ${dashboard.callback_leads}`} />
-      </main>
+      <>
+        {header}
+        <main className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-6 sm:grid-cols-2 xl:grid-cols-3">
+          <Kpi label="Orders" value={String(dashboardState.orders)} hint={`New ${dashboardState.unique_orders} · Call Back ${dashboardState.callback_orders}`} />
+          <Kpi label="Calls" value={`${dashboardState.answered_calls} / ${dashboardState.total_calls}`} hint="Answered / Total" />
+          <Kpi label="Conversion Rate" value={dashboardState.conversion == null ? "—" : `${dashboardState.conversion}%`} />
+          <Kpi label="Call Backs" value={String(dashboardState.todays_callbacks + dashboardState.past_callbacks_done)} hint={`Today ${dashboardState.todays_callbacks} · Past done ${dashboardState.past_callbacks_done}`} />
+          <Kpi label="Handled Leads" value={String(dashboardState.handled_leads)} hint={`New ${dashboardState.unique_leads} · Due Call Back ${dashboardState.callback_leads}`} />
+        </main>
+      </>
     );
   }
 
   if (tab === "history") {
     return (
-      <main className="mx-auto w-full max-w-6xl px-5 py-6">
-        <Table
-          headers={["Lead Name", "Phone Number", "Lead Type", "Status", "Call Timeline"]}
-          rows={history.map((row) => [
-            row.name || "Customer",
-            row.phone,
-            row.lead_type === "Call Back" ? "Call Back" : "New",
-            statusLabel(row.status),
-            (row.timeline ?? []).map((item) => formatIst(item)).join(" · ") || "—",
-          ])}
-        />
-      </main>
+      <>
+        {header}
+        <main className="mx-auto w-full max-w-6xl px-5 py-6">
+          <Table
+            headers={["Lead Name", "Phone Number", "Lead Type", "Status", "Call Timeline"]}
+            rows={historyRows.map((row) => [
+              row.name || "Customer",
+              row.phone,
+              row.lead_type === "Call Back" ? "Call Back" : "New",
+              statusLabel(row.status),
+              (row.timeline ?? []).map((item) => formatIst(item)).join(" · ") || "—",
+            ])}
+          />
+        </main>
+      </>
     );
   }
 
   if (tab === "callbacks") {
     return (
-      <main className="mx-auto w-full max-w-6xl px-5 py-6">
-        <Table
-          headers={["Lead Name", "Phone Number", "First Called", "Reason / Remark", "Call Back Time & Date"]}
-          rows={callbacks.map((row) => [
-            row.name || "Customer",
-            row.phone,
-            formatIst(row.first_called),
-            row.reason || "—",
-            formatIst(row.callback_at),
-          ])}
-        />
-      </main>
+      <>
+        {header}
+        <main className="mx-auto w-full max-w-6xl px-5 py-6">
+          <Table
+            headers={["Lead Name", "Phone Number", "First Called", "Reason / Remark", "Call Back Time & Date"]}
+            rows={callbackRows.map((row) => [
+              row.name || "Customer",
+              row.phone,
+              formatIst(row.first_called),
+              row.reason || "—",
+              formatIst(row.callback_at),
+            ])}
+          />
+        </main>
+      </>
     );
   }
 
   const fetchDisabled = pending || Boolean(lead) || home.profile.presence === "on_break";
 
   return (
+    <>
+      {header}
     <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-6">
       <section className="rounded-[28px] border border-line bg-surface p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -256,6 +303,7 @@ export function AgentDesk({
       {error ? <p className="rounded-2xl bg-[#f8e8e6] px-4 py-3 text-sm text-danger">{error}</p> : null}
       {message ? <p className="rounded-2xl bg-[#e5f4ec] px-4 py-3 text-sm text-ok">{message}</p> : null}
     </main>
+    </>
   );
 }
 
@@ -304,7 +352,7 @@ function Info({ label, value, href }: { label: string; value: string; href?: str
 
 function Table({ headers, rows }: { headers: string[]; rows: string[][] }) {
   return (
-    <div className="overflow-x-auto rounded-[28px] border border-line bg-surface p-5">
+    <div className="table-scroll rounded-[28px] border border-line bg-surface p-5">
       <table className="min-w-full text-left text-sm">
         <thead className="text-muted">
           <tr>{headers.map((header) => <th key={header} className="px-3 py-2 font-semibold">{header}</th>)}</tr>

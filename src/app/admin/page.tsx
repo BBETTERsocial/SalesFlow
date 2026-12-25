@@ -1,16 +1,10 @@
 import { redirect } from "next/navigation";
 import { AdminDesk } from "@/components/admin-desk";
-import { AppHeader } from "@/components/app-header";
 import { Heartbeat } from "@/components/heartbeat";
 import { requireProfile } from "@/lib/auth";
 import type { AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow } from "@/lib/types";
 
-const tabs = [
-  { id: "db", label: "Dashboard" },
-  { id: "agents", label: "Agents" },
-  { id: "leads", label: "Leads" },
-  { id: "callbacks", label: "Call Backs" },
-];
+const tabs = ["db", "agents", "leads", "callbacks"] as const;
 
 export default async function AdminPage({
   searchParams,
@@ -21,7 +15,7 @@ export default async function AdminPage({
   if (profile.role !== "admin") redirect("/agent");
 
   const params = await searchParams;
-  const tab = tabs.some((item) => item.id === params.tab) ? params.tab! : "db";
+  const tab = tabs.includes(params.tab as (typeof tabs)[number]) ? params.tab! : "db";
   const assigned = params.assigned === "1";
   const callbackScope = params.scope === "past" ? "past" : "today";
   const callbackDate = params.date ?? "";
@@ -49,17 +43,9 @@ export default async function AdminPage({
   return (
     <>
       <Heartbeat />
-      <AppHeader
-        name={profile.full_name}
-        role="Admin"
-        eyebrow="Admin"
-        page={`admin-${tab}`}
-        tabs={tabs}
-        currentTab={tab}
-        basePath="/admin"
-      />
       <AdminDesk
-        tab={tab}
+        initialTab={tab}
+        name={profile.full_name}
         dashboard={dashboardResult.data as AdminDashboard}
         agents={(agentsResult.data as AdminAgentsResponse) ?? { pending: [], total: 0, rows: [] }}
         leads={(leadsResult.data as AdminLeadRow[]) ?? []}

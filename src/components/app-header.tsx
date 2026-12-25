@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { GuideButton } from "@/components/guide-button";
 import { LeaderboardButton } from "@/components/leaderboard-button";
@@ -12,7 +11,7 @@ export function AppHeader({
   page,
   tabs,
   currentTab,
-  basePath,
+  onTabChange,
 }: {
   name: string;
   role: string;
@@ -20,7 +19,7 @@ export function AppHeader({
   page: string;
   tabs: { id: string; label: string }[];
   currentTab: string;
-  basePath: string;
+  onTabChange: (tab: string) => void;
 }) {
   async function signOut() {
     const supabase = createClient();
@@ -29,7 +28,7 @@ export function AppHeader({
   }
 
   return (
-    <header className="border-b border-line bg-surface/90 backdrop-blur">
+    <header className="border-b border-line bg-surface">
       <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">{eyebrow}</p>
@@ -50,17 +49,18 @@ export function AppHeader({
           </button>
         </div>
       </div>
-      <nav className="mx-auto flex w-full max-w-6xl gap-2 px-5 pb-4">
+      <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-5 pb-4">
         {tabs.map((tab) => (
-          <Link
+          <button
             key={tab.id}
-            href={`${basePath}?tab=${tab.id}`}
+            type="button"
+            onClick={() => onTabChange(tab.id)}
             className={`rounded-full px-4 py-2 text-sm font-semibold ${
               currentTab === tab.id ? "bg-brand text-white" : "border border-line"
             }`}
           >
             {tab.label}
-          </Link>
+          </button>
         ))}
         <LeaderboardButton variant="tab" />
       </nav>
