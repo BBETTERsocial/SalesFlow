@@ -97,6 +97,7 @@ export type AdminLeadRow = {
   lead_id: number;
   name: string | null;
   phone: string;
+  product: string;
   status: string;
   reason: string | null;
   assigned_to: string | null;
@@ -121,7 +122,7 @@ export type AgentHistoryRow = {
   lead_id: number;
   name: string | null;
   phone: string;
-  lead_type: "Unique" | "Call Back";
+  lead_type: "Unique" | "New" | "Call Back";
   status: string;
   timeline: string[] | null;
 };

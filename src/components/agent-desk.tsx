@@ -130,11 +130,11 @@ export function AgentDesk({
   if (tab === "db") {
     return (
       <main className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-6 sm:grid-cols-2 xl:grid-cols-3">
-        <Kpi label="Orders" value={String(dashboard.orders)} hint={`Unique ${dashboard.unique_orders} · Call Back ${dashboard.callback_orders}`} />
+        <Kpi label="Orders" value={String(dashboard.orders)} hint={`New ${dashboard.unique_orders} · Call Back ${dashboard.callback_orders}`} />
         <Kpi label="Calls" value={`${dashboard.answered_calls} / ${dashboard.total_calls}`} hint="Answered / Total" />
         <Kpi label="Conversion Rate" value={dashboard.conversion == null ? "—" : `${dashboard.conversion}%`} />
         <Kpi label="Call Backs" value={String(dashboard.todays_callbacks + dashboard.past_callbacks_done)} hint={`Today ${dashboard.todays_callbacks} · Past done ${dashboard.past_callbacks_done}`} />
-        <Kpi label="Handled Leads" value={String(dashboard.handled_leads)} hint={`Unique ${dashboard.unique_leads} · Due Call Back ${dashboard.callback_leads}`} />
+        <Kpi label="Handled Leads" value={String(dashboard.handled_leads)} hint={`New ${dashboard.unique_leads} · Due Call Back ${dashboard.callback_leads}`} />
       </main>
     );
   }
@@ -147,7 +147,7 @@ export function AgentDesk({
           rows={history.map((row) => [
             row.name || "Customer",
             row.phone,
-            row.lead_type,
+            row.lead_type === "Call Back" ? "Call Back" : "New",
             statusLabel(row.status),
             (row.timeline ?? []).map((item) => formatIst(item)).join(" · ") || "—",
           ])}
@@ -209,9 +209,10 @@ export function AgentDesk({
         {lead ? (
           <div className="mt-6 space-y-4">
             <LeadBadge lead={lead} />
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               <Info label="Name" value={lead.customer_name || "Customer"} />
               <Info label="Phone Number" value={lead.phone ?? "—"} href={lead.phone ? `tel:${lead.phone}` : undefined} />
+              <Info label="Product" value={lead.product || "—"} />
             </div>
           </div>
         ) : (

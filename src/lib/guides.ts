@@ -15,8 +15,8 @@ export const guides: Record<string, string[]> = {
     "If Admin rejects the signup, the account is removed.",
   ],
   "admin-db": [
-    "Handled Leads = Unique Leads assigned today + due Call Back Leads from earlier days.",
-    "A same-day callback stays a Unique Lead, not a Call Back Lead.",
+    "Handled Leads = New Leads assigned today + due Call Back Leads from earlier days.",
+    "A same-day callback stays a New Lead, not a Call Back Lead.",
     "Conversion Rate = Orders today / Handled Leads today.",
     "Today's Call Backs are callbacks created today. Past Call Backs Done were scheduled earlier and handled today.",
   ],
@@ -28,6 +28,7 @@ export const guides: Record<string, string[]> = {
   ],
   "admin-leads": [
     "Use Assigned / Not Assigned to switch the lead list.",
+    "Each lead keeps the product name with Name and Phone Number.",
     "Phone numbers are decrypted for Admin review.",
     "Start Time is when the agent first received the lead. End Time is when the last assignment was saved.",
     "Call Back Details show status and the scheduled date and time.",
@@ -39,22 +40,23 @@ export const guides: Record<string, string[]> = {
     "Status is Pending, Completed, or Overdue.",
   ],
   "agent-db": [
-    "Orders split into Unique Lead Orders and Call Back Orders.",
-    "Handled Leads = Unique Leads assigned today + due Call Back Leads from earlier days.",
+    "Orders split into New Lead Orders and Call Back Orders.",
+    "Handled Leads = New Leads assigned today + due Call Back Leads from earlier days.",
     "Conversion Rate = Orders / Handled Leads.",
     "Calls show Answered and Total.",
   ],
   "agent-active": [
     "Fetch one lead at a time. The next fetch stays locked until you save.",
+    "The lead card shows Name, Phone Number, and Product.",
     "The toggle switches Available and Break. Break blocks Fetch Lead.",
-    "Priority is due Call Backs, then Not Answered retries, then fresh Unique Leads.",
+    "Priority is due Call Backs, then Not Answered retries, then fresh New Leads.",
     "Not Answered retries after 2 hours, then 24 hours, then Unreachable at attempt 3.",
     "Other requires a remark. Call Back requires a future date and time.",
   ],
   "agent-history": [
     "History shows your own leads from today and the past 3 days.",
     "Handled Leads on Dashboard match these History clients for today, including a lead still In Progress.",
-    "Lead Type is Unique or Call Back. A same-day Call Back stays Unique.",
+    "Lead Type is New or Call Back. A same-day Call Back stays New.",
     "Call Timeline lists each saved call in time order.",
   ],
   "agent-callbacks": [

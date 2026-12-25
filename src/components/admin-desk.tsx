@@ -237,8 +237,8 @@ export function AdminDesk({
     <main className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-6 sm:grid-cols-2 xl:grid-cols-3">
       <Kpi label="Total Orders Today" value={String(dashboard.orders_today)} />
       <Kpi label="Total Conversion Rate" value={dashboard.conversion == null ? "—" : `${dashboard.conversion}%`} />
-      <Kpi label="Total Leads" value={String(dashboard.total_leads)} hint={`Unique ${dashboard.unique_leads} · Call Back ${dashboard.callback_leads}`} />
-      <Kpi label="Total Calls (Unique)" value={String(dashboard.unique_calls)} />
+      <Kpi label="Total Leads" value={String(dashboard.total_leads)} hint={`New ${dashboard.unique_leads} · Call Back ${dashboard.callback_leads}`} />
+      <Kpi label="Total Calls (New)" value={String(dashboard.unique_calls)} />
       <Kpi label="Call Backs" value={String(dashboard.todays_callbacks + dashboard.past_callbacks_done)} hint={`Today ${dashboard.todays_callbacks} · Past done ${dashboard.past_callbacks_done}`} />
     </main>
   );
@@ -252,6 +252,7 @@ function LeadTable({ rows }: { rows: AdminLeadRow[] }) {
           <tr>
             <th className="px-3 py-2">Name</th>
             <th className="px-3 py-2">Phone Number</th>
+            <th className="px-3 py-2">Product</th>
             <th className="px-3 py-2">Status</th>
             <th className="px-3 py-2">Reason / Remark</th>
             <th className="px-3 py-2">Assigned To</th>
@@ -265,6 +266,7 @@ function LeadTable({ rows }: { rows: AdminLeadRow[] }) {
             <tr key={row.lead_id} className="border-t border-line">
               <td className="px-3 py-3">{row.name || "Customer"}</td>
               <td className="px-3 py-3">{row.phone}</td>
+              <td className="px-3 py-3">{row.product || "—"}</td>
               <td className="px-3 py-3">{statusLabel(row.status)}</td>
               <td className="px-3 py-3">{row.reason || "—"}</td>
               <td className="px-3 py-3">{row.assigned_to || "—"}</td>
