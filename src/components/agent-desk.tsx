@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { AgentAnalytics, type AgentAnalyticsData } from "@/components/agent-analytics";
 import { AppHeader } from "@/components/app-header";
 import { createClient } from "@/lib/supabase/client";
 import { formatIst, statusLabel } from "@/lib/format";
@@ -38,6 +39,7 @@ export function AgentDesk({
   dashboard,
   history,
   callbacks,
+  analytics,
 }: {
   initialTab: string;
   name: string;
@@ -45,7 +47,9 @@ export function AgentDesk({
   dashboard: DayMetrics;
   history: AgentHistoryRow[];
   callbacks: AgentCallbackRow[];
+  analytics: AgentAnalyticsData | null;
 }) {
+  const [analyticsData, setAnalyticsData] = useState(analytics);
   const supabase = useMemo(() => createClient(), []);
   const { tab, changeTab } = useDeskTab(initialTab, agentTabIds, "/agent");
   const [home, setHome] = useState(initialHome);
@@ -61,12 +65,14 @@ export function AgentDesk({
   const [pending, setPending] = useState(false);
 
   async function refreshHome() {
-    const [homeResult, dashboardResult, historyResult, callbacksResult] = await Promise.all([
+    const [homeResult, dashboardResult, historyResult, callbacksResult, analyticsResult] = await Promise.all([
       supabase.rpc("get_agent_home"),
       supabase.rpc("get_agent_dashboard"),
       supabase.rpc("get_agent_history"),
       supabase.rpc("get_agent_callbacks"),
+      supabase.rpc("get_agent_analytics"),
     ]);
+    setAnalyticsData(analyticsResult.error ? null : (analyticsResult.data as AgentAnalyticsData | null));
     if (homeResult.error || !homeResult.data) {
       setError(homeResult.error?.message ?? "Could not refresh the desk.");
       return;
@@ -167,12 +173,15 @@ export function AgentDesk({
     return (
       <>
         {header}
-        <main className="mx-auto grid w-full max-w-6xl gap-3 px-5 py-6 sm:grid-cols-2 xl:grid-cols-3">
-          <Kpi label="Orders" value={String(dashboardState.orders)} hint={`New ${dashboardState.unique_orders} · Call Back ${dashboardState.callback_orders}`} />
-          <Kpi label="Calls" value={`${dashboardState.answered_calls} / ${dashboardState.total_calls}`} hint="Answered / Total" />
-          <Kpi label="Conversion Rate" value={dashboardState.conversion == null ? "—" : `${dashboardState.conversion}%`} />
-          <Kpi label="Call Backs" value={String(dashboardState.todays_callbacks + dashboardState.past_callbacks_done)} hint={`Today ${dashboardState.todays_callbacks} · Past done ${dashboardState.past_callbacks_done}`} />
-          <Kpi label="Handled Leads" value={String(dashboardState.handled_leads)} hint={`New ${dashboardState.unique_leads} · Due Call Back ${dashboardState.callback_leads}`} />
+        <main className="mx-auto w-full max-w-6xl space-y-3 px-5 py-6">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Kpi label="Orders" value={String(dashboardState.orders)} hint={`New ${dashboardState.unique_orders} · Call Back ${dashboardState.callback_orders}`} />
+            <Kpi label="Calls" value={`${dashboardState.answered_calls} / ${dashboardState.total_calls}`} hint="Answered / Total" />
+            <Kpi label="Conversion Rate" value={dashboardState.conversion == null ? "—" : `${dashboardState.conversion}%`} />
+            <Kpi label="Call Backs" value={String(dashboardState.todays_callbacks + dashboardState.past_callbacks_done)} hint={`Today ${dashboardState.todays_callbacks} · Past done ${dashboardState.past_callbacks_done}`} />
+            <Kpi label="Handled Leads" value={String(dashboardState.handled_leads)} hint={`New ${dashboardState.unique_leads} · Due Call Back ${dashboardState.callback_leads}`} />
+          </div>
+          <AgentAnalytics data={analyticsData} onData={setAnalyticsData} />
         </main>
       </>
     );

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AgentDesk } from "@/components/agent-desk";
+import type { AgentAnalyticsData } from "@/components/agent-analytics";
 import { Heartbeat } from "@/components/heartbeat";
 import { requireProfile } from "@/lib/auth";
 import type { AgentCallbackRow, AgentHistoryRow, AgentHome, DayMetrics } from "@/lib/types";
@@ -17,11 +18,12 @@ export default async function AgentPage({
   const params = await searchParams;
   const tab = tabs.includes(params.tab as (typeof tabs)[number]) ? params.tab! : "db";
 
-  const [homeResult, dashboardResult, historyResult, callbacksResult] = await Promise.all([
+  const [homeResult, dashboardResult, historyResult, callbacksResult, analyticsResult] = await Promise.all([
     supabase.rpc("get_agent_home"),
     supabase.rpc("get_agent_dashboard"),
     supabase.rpc("get_agent_history"),
     supabase.rpc("get_agent_callbacks"),
+    supabase.rpc("get_agent_analytics"),
   ]);
 
   if (homeResult.error || !homeResult.data) {
@@ -43,6 +45,7 @@ export default async function AgentPage({
         dashboard={(dashboardResult.data as DayMetrics) ?? emptyMetrics}
         history={(historyResult.data as AgentHistoryRow[]) ?? []}
         callbacks={(callbacksResult.data as AgentCallbackRow[]) ?? []}
+        analytics={analyticsResult.error ? null : (analyticsResult.data as AgentAnalyticsData | null)}
       />
     </>
   );

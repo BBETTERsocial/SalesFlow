@@ -44,6 +44,7 @@ export const guides: Record<string, string[]> = {
     "Handled Leads = New Leads assigned today + due Call Back Leads from earlier days.",
     "Conversion Rate = Orders / Handled Leads.",
     "Calls show Answered and Total.",
+    "Analytics shows your call activity, outcomes, and product results for Today, 7 Days, or 30 Days.",
   ],
   "agent-active": [
     "Fetch one lead at a time. The next fetch stays locked until you save.",
