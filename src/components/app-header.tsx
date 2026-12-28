@@ -145,6 +145,16 @@ export function Sidebar({
           )}
         </Dropdown>
         </div>
+        <button
+          type="button"
+          onClick={signOut}
+          className="sidebar-link mt-1"
+          aria-label="Sign out"
+          title={collapsed ? "Sign out" : undefined}
+        >
+          <LogOut strokeWidth={1.75} aria-hidden="true" />
+          <span className="sidebar-text">Sign out</span>
+        </button>
       </div>
     </aside>
   );
