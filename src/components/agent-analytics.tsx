@@ -150,15 +150,11 @@ export function AgentAnalytics({
   const active = selected !== null ? points[selected] : null;
   const labelEvery = Math.ceil(points.length / (range === 30 ? 6 : 8));
 
-  const segments = outcomeStyles.map((item, index) => {
+  const segments = outcomeStyles.map((item) => {
     const value = total[item.key];
     const percent = total.calls > 0 ? (value / total.calls) * 100 : 0;
-    const previous = outcomeStyles.slice(0, index).reduce((sum, earlier) => sum + total[earlier.key], 0);
-    const offset = total.calls > 0 ? (previous / total.calls) * 100 : 0;
-    return { ...item, value, percent, offset };
+    return { ...item, value, percent };
   });
-  const maxProduct = Math.max(1, ...products.map((product) => product.calls));
-
   return (
     <section className="space-y-4" aria-label="Analytics">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -282,11 +278,6 @@ export function AgentAnalytics({
             <span className="text-xs text-muted tabular-nums">{total.calls} {total.calls === 1 ? "call" : "calls"}</span>
           </div>
           <div className="card-body flex flex-1 flex-col">
-            <div className="mb-3 flex h-2 overflow-hidden rounded-sm bg-slate-100" role="img" aria-label={`Call outcomes for ${total.calls} calls`}>
-              {segments.filter((segment) => segment.value > 0).map((segment) => (
-                <div key={segment.key} style={{ width: `${segment.percent}%`, backgroundColor: segment.color }} title={`${segment.label}: ${segment.value}`} />
-              ))}
-            </div>
             <ul className="flex flex-1 flex-col divide-y divide-line text-[13px]">
               {segments.map((segment) => (
                 <li key={segment.key} className="flex flex-1 flex-col justify-center py-2">
@@ -319,12 +310,9 @@ export function AgentAnalytics({
           <ul className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             {products.slice(0, 6).map((product) => (
               <li key={product.product}>
-                <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-sm">
+                <div className="flex flex-wrap justify-between gap-2 text-sm">
                   <span className="font-medium">{product.product}</span>
                   <span className="text-muted">{product.calls} {product.calls === 1 ? "call" : "calls"} · {product.orders} {product.orders === 1 ? "order" : "orders"}</span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-sm bg-slate-100">
-                  <div className="h-full rounded-sm bg-brand" style={{ width: `${(product.calls / maxProduct) * 100}%` }} />
                 </div>
               </li>
             ))}

@@ -8,6 +8,7 @@ import { ActivityTimeline, CustomerActivity, CustomerDetailCard, DispositionForm
 import { DataTable } from "@/components/ui/data-table";
 import { Button, CardHeader, Dropdown, Modal, PageHeader, StatCard, StatusBadge, ToastNotification } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
+import { CurrentDate } from "@/components/ui/current-date";
 import { formatIst, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
 import type { ActiveLead, AgentCallbackRow, AgentHistoryRow, AgentHome, DayMetrics } from "@/lib/types";
@@ -159,7 +160,7 @@ export function AgentDesk({
     if (tab === "db") {
       return (
         <>
-          <PageHeader title="Dashboard" description={`Welcome back, ${name}`} />
+          <PageHeader title="Dashboard" description={`Welcome back, ${name}`} actions={<CurrentDate />} />
 
           <section className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -269,7 +270,20 @@ export function AgentDesk({
             emptyDescription="Scheduled follow-ups will appear here."
             columns={[
               { id: "name", header: "Lead Name", sortValue: (row) => row.name || "Customer", cell: (row) => <span className="font-medium text-ink">{row.name || "Customer"}</span> },
-              { id: "phone", header: "Phone Number", cell: (row) => <span className="whitespace-nowrap">{row.phone}</span> },
+              {
+                id: "phone",
+                header: "Phone Number",
+                cell: (row) => row.phone ? (
+                  <a
+                    href={`tel:${row.phone.replace(/[^\d+]/g, "")}`}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap text-brand hover:underline"
+                    aria-label={`Call ${row.name || "customer"} at ${row.phone}`}
+                  >
+                    <Phone className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    {row.phone}
+                  </a>
+                ) : "—",
+              },
               { id: "first", header: "First Called", sortValue: (row) => row.first_called, cell: (row) => <span className="whitespace-nowrap">{formatIst(row.first_called)}</span> },
               { id: "reason", header: "Reason / Remark", cell: (row) => row.reason || "—" },
               { id: "callback", header: "Call Back Time & Date", sortValue: (row) => row.callback_at, cell: (row) => <span className="whitespace-nowrap">{formatIst(row.callback_at)}</span> },
@@ -312,12 +326,6 @@ export function AgentDesk({
                   Break
                 </button>
               </div>
-              {lead ? (
-                <Button variant="secondary" onClick={fetchLead} disabled={fetchDisabled} title="Save the current call result before fetching another lead">
-                  <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  Fetch Lead
-                </Button>
-              ) : null}
             </>
           }
         />

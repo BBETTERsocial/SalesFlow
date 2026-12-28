@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function SignupForm() {
   const [fullName, setFullName] = useState("");
@@ -74,17 +75,12 @@ export function SignupForm() {
           required
         />
       </label>
-      <label className="field-label mt-4">
-        Password
-        <input
-          className="input !min-h-10"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          minLength={8}
-          required
-        />
-      </label>
+      <PasswordInput
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+        minLength={8}
+        required
+      />
 
       {error ? <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-danger">{error}</p> : null}
 

@@ -1,6 +1,8 @@
 import { SignupForm } from "@/components/signup-form";
 import { PublicHeader } from "@/components/public-header";
 
+export const metadata = { title: "Sign up | SalesFlow" };
+
 export default function SignupPage() {
   return (
     <>

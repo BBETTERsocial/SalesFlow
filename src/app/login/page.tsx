@@ -1,6 +1,8 @@
 import { LoginForm } from "@/components/login-form";
 import { PublicHeader } from "@/components/public-header";
 
+export const metadata = { title: "Sign in | SalesFlow" };
+
 export default async function LoginPage({
   searchParams,
 }: {

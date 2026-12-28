@@ -1,10 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Image from "next/image";
 import {
   CalendarClock,
-  ChevronDown,
   ChevronRight,
   History,
   LayoutDashboard,
@@ -21,7 +20,39 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { GuideButton } from "@/components/guide-button";
 import { LeaderboardButton } from "@/components/leaderboard-button";
-import { Button, Dropdown, cx, initials } from "@/components/ui/primitives";
+import { Button, cx, initials } from "@/components/ui/primitives";
+
+const sidebarKey = "salesflow-sidebar-collapsed";
+const sidebarEvent = "salesflow-sidebar-change";
+let fallbackCollapsed = false;
+
+function subscribeSidebar(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(sidebarEvent, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(sidebarEvent, callback);
+  };
+}
+
+function getSidebarCollapsed() {
+  try {
+    return window.localStorage.getItem(sidebarKey) === "true";
+  } catch {
+    return fallbackCollapsed;
+  }
+}
+
+function toggleSidebar() {
+  const next = !getSidebarCollapsed();
+  fallbackCollapsed = next;
+  try {
+    window.localStorage.setItem(sidebarKey, String(next));
+  } catch {
+    // Keep the preference for this session if browser storage is unavailable.
+  }
+  window.dispatchEvent(new Event(sidebarEvent));
+}
 
 export function Brand({ showName = true }: { showName?: boolean }) {
   return (
@@ -37,7 +68,7 @@ type ShellProps = {
   role: string;
   eyebrow: string;
   page: string;
-  tabs: { id: string; label: string }[];
+  tabs: { id: string; label: string; badge?: number }[];
   currentTab: string;
   onTabChange: (tab: string) => void;
 };
@@ -101,16 +132,26 @@ export function Sidebar({
               <button
                 key={tab.id}
                 type="button"
-                title={collapsed ? tab.label : undefined}
+                title={collapsed ? `${tab.label}${tab.badge ? ` (${tab.badge} pending approvals)` : ""}` : undefined}
                 aria-current={active ? "page" : undefined}
+                aria-label={tab.badge ? `${tab.label}, ${tab.badge} pending ${tab.badge === 1 ? "approval" : "approvals"}` : tab.label}
                 onClick={() => {
                   onTabChange(tab.id);
                   onCloseMobile();
                 }}
-                className={cx("sidebar-link", active && "active")}
+                className={cx("sidebar-link relative", active && "active")}
               >
                 <Icon strokeWidth={1.75} aria-hidden="true" />
                 <span className="sidebar-text">{tab.label}</span>
+                {tab.badge ? (
+                  <span
+                    className="sidebar-badge ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-warn tabular-nums"
+                    aria-label={`${tab.badge} pending approvals`}
+                    title={`${tab.badge} pending approvals`}
+                  >
+                    {tab.badge > 99 ? "99+" : tab.badge}
+                  </span>
+                ) : null}
               </button>
               </Fragment>
             );
@@ -120,30 +161,12 @@ export function Sidebar({
       </div>
 
       <div className="shrink-0 border-t border-line p-3">
-        <div className="[&>div]:flex [&>div]:w-full">
-        <Dropdown
-          label="Account menu"
-          align="left"
-          direction="up"
-          triggerClassName={cx("flex w-full items-center gap-2 rounded-lg p-2 text-left hover:bg-slate-100", collapsed && "lg:justify-center lg:px-0")}
-          trigger={
-            <>
-              <span className="avatar">{initials(name)}</span>
-              <span className="sidebar-text min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-ink">{name}</span>
-                {name.trim().toLowerCase() !== role.toLowerCase() ? <span className="block text-xs text-muted">{role}</span> : null}
-              </span>
-              <ChevronDown className="sidebar-text h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            </>
-          }
-        >
-          {() => (
-            <button type="button" className="menu-item" onClick={signOut}>
-              <LogOut className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              Sign out
-            </button>
-          )}
-        </Dropdown>
+        <div className={cx("flex w-full items-center gap-2 rounded-lg p-2 text-left", collapsed && "lg:justify-center lg:px-0")}>
+          <span className="avatar">{initials(name)}</span>
+          <span className="sidebar-text min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium text-ink">{name}</span>
+            {name.trim().toLowerCase() !== role.toLowerCase() ? <span className="block text-xs text-muted">{role}</span> : null}
+          </span>
         </div>
         <button
           type="button"
@@ -210,7 +233,7 @@ export function AppHeader({
 }
 
 export function DeskShell({ children, ...props }: ShellProps & { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsed = useSyncExternalStore(subscribeSidebar, getSidebarCollapsed, () => false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
 
@@ -226,6 +249,10 @@ export function DeskShell({ children, ...props }: ShellProps & { children: React
   const currentLabel = leaderboardOpen
     ? "Leaderboard"
     : props.tabs.find((tab) => tab.id === props.currentTab)?.label ?? "Dashboard";
+
+  useEffect(() => {
+    document.title = `${currentLabel} | SalesFlow`;
+  }, [currentLabel, props.page]);
 
   return (
     <div className="app-shell" data-collapsed={collapsed} data-mobile-open={mobileOpen}>
@@ -247,7 +274,7 @@ export function DeskShell({ children, ...props }: ShellProps & { children: React
           onOpenMobile={() => setMobileOpen(true)}
           mobileOpen={mobileOpen}
           collapsed={collapsed}
-          onToggleCollapse={() => setCollapsed((value) => !value)}
+          onToggleCollapse={toggleSidebar}
         />
         <main className="app-main">{children}</main>
       </div>

@@ -1,11 +1,12 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
-import { ArrowRight, CalendarClock, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
+import { FormEvent, useMemo, useRef, useState } from "react";
+import { ArrowRight, CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
 import { DeskShell } from "@/components/app-header";
 import { DataTable } from "@/components/ui/data-table";
 import { Button, CardHeader, Dropdown, EmptyState, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, initials } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
+import { CurrentDate } from "@/components/ui/current-date";
 import { formatIst, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
 import type { AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow } from "@/lib/types";
@@ -43,6 +44,10 @@ export function AdminDesk({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const { tab, changeTab } = useDeskTab(initialTab, adminTabIds, "/admin");
+  const [dashboardData, setDashboardData] = useState(dashboard);
+  const [refreshing, setRefreshing] = useState(false);
+  const dataVersion = useRef({ agents: 0, leads: 0, callbacks: 0 });
+  const refreshLock = useRef(false);
   const [agentState, setAgentState] = useState(agents);
   const [leadRows, setLeadRows] = useState(leads);
   const [callbackRows, setCallbackRows] = useState(callbacks);
@@ -56,16 +61,19 @@ export function AdminDesk({
   const [leadDetail, setLeadDetail] = useState<AdminLeadRow | null>(null);
 
   async function refreshAgents(nextPage = agentPage) {
+    dataVersion.current.agents++;
     const { data, error: agentsError } = await supabase.rpc("get_admin_agents", { p_page: nextPage, p_limit: 20 });
     if (agentsError || !data) {
       setError(agentsError?.message ?? "Could not refresh agents.");
       return;
     }
+    dataVersion.current.agents++;
     setAgentPage(nextPage);
     setAgentState(data as AdminAgentsResponse);
   }
 
   async function approve(id: string) {
+    dataVersion.current.agents++;
     setPending(true);
     const { error: approveError } = await supabase.rpc("admin_approve_agent", { p_agent_id: id });
     setPending(false);
@@ -78,6 +86,7 @@ export function AdminDesk({
   }
 
   async function reject(id: string) {
+    dataVersion.current.agents++;
     setPending(true);
     const { error: rejectError } = await supabase.rpc("admin_reject_agent", { p_agent_id: id });
     setPending(false);
@@ -90,6 +99,7 @@ export function AdminDesk({
   }
 
   async function toggleAccess(id: string, nextActive: boolean) {
+    dataVersion.current.agents++;
     setPending(true);
     const { error: toggleError } = await supabase.rpc("admin_set_agent_active", {
       p_agent_id: id,
@@ -105,6 +115,7 @@ export function AdminDesk({
   }
 
   async function toggleAssigned() {
+    dataVersion.current.leads++;
     const next = !assignedOnly;
     setAssignedOnly(next);
     const { data, error: leadsError } = await supabase.rpc("get_admin_leads", { p_assigned: next });
@@ -112,10 +123,12 @@ export function AdminDesk({
       setError(leadsError.message);
       return;
     }
+    dataVersion.current.leads++;
     setLeadRows((data as AdminLeadRow[]) ?? []);
   }
 
   async function loadCallbacks(nextScope: string, nextDate: string) {
+    dataVersion.current.callbacks++;
     setScope(nextScope);
     setDate(nextDate);
     const { data, error: callbacksError } = await supabase.rpc("get_admin_callbacks", {
@@ -126,7 +139,55 @@ export function AdminDesk({
       setError(callbacksError.message);
       return;
     }
+    dataVersion.current.callbacks++;
     setCallbackRows((data as AdminCallbackRow[]) ?? []);
+  }
+
+  async function refreshDashboard() {
+    if (refreshLock.current) return;
+    refreshLock.current = true;
+    setRefreshing(true);
+    setError("");
+    const versions = { ...dataVersion.current };
+    try {
+      const [dashboardResult, agentsResult, leadsResult, callbacksResult] = await Promise.all([
+        supabase.rpc("get_admin_dashboard"),
+        supabase.rpc("get_admin_agents", { p_page: agentPage, p_limit: 20 }),
+        supabase.rpc("get_admin_leads", { p_assigned: assignedOnly }),
+        supabase.rpc("get_admin_callbacks", { p_scope: scope, p_date: date || null }),
+      ]);
+      const errors: string[] = [];
+      if (dashboardResult.error || !dashboardResult.data) {
+        errors.push(dashboardResult.error?.message ?? "Could not refresh dashboard.");
+      } else {
+        setDashboardData(dashboardResult.data as AdminDashboard);
+      }
+      if (versions.agents === dataVersion.current.agents) {
+        if (agentsResult.error || !agentsResult.data) {
+          errors.push(agentsResult.error?.message ?? "Could not refresh agents.");
+        } else {
+          setAgentState(agentsResult.data as AdminAgentsResponse);
+        }
+      }
+      if (versions.leads === dataVersion.current.leads) {
+        if (leadsResult.error) errors.push(leadsResult.error.message);
+        else setLeadRows((leadsResult.data as AdminLeadRow[]) ?? []);
+      }
+      if (versions.callbacks === dataVersion.current.callbacks) {
+        if (callbacksResult.error) errors.push(callbacksResult.error.message);
+        else setCallbackRows((callbacksResult.data as AdminCallbackRow[]) ?? []);
+      }
+      if (errors.length > 0) {
+        setError(errors.join(" "));
+      } else {
+        setMessage("Dashboard refreshed.");
+      }
+    } catch {
+      setError("Could not refresh dashboard. Please try again.");
+    } finally {
+      refreshLock.current = false;
+      setRefreshing(false);
+    }
   }
 
   function applyDate(event: FormEvent<HTMLFormElement>) {
@@ -365,7 +426,19 @@ export function AdminDesk({
 
     return (
       <>
-        <PageHeader title="Dashboard" description="Team sales and calling activity today" />
+        <PageHeader
+          title="Dashboard"
+          description="Team sales and calling activity today"
+          actions={
+            <>
+              <CurrentDate />
+              <Button onClick={() => void refreshDashboard()} disabled={refreshing || pending} aria-busy={refreshing}>
+                <RefreshCw className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} strokeWidth={1.75} aria-hidden="true" />
+                {refreshing ? "Refreshing..." : "Refresh"}
+              </Button>
+            </>
+          }
+        />
 
         {agentState.pending.length > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
@@ -378,11 +451,11 @@ export function AdminDesk({
         ) : null}
 
         <div className="kpi-grid">
-          <StatCard icon={ShoppingBag} label="Orders Today" value={dashboard.orders_today} hint="Confirmed orders" />
-          <StatCard icon={TrendingUp} label="Conversion Rate" value={dashboard.conversion == null ? "—" : `${dashboard.conversion}%`} hint="Orders / handled leads" />
-          <StatCard icon={Users} label="Total Leads" value={dashboard.total_leads} hint={`New ${dashboard.unique_leads} · Call Back ${dashboard.callback_leads}`} />
-          <StatCard icon={Phone} label="New Lead Calls" value={dashboard.unique_calls} hint="Calls to new leads" />
-          <StatCard icon={CalendarClock} label="Call Backs" value={dashboard.todays_callbacks + dashboard.past_callbacks_done} hint={`Today ${dashboard.todays_callbacks} · Past done ${dashboard.past_callbacks_done}`} />
+          <StatCard icon={ShoppingBag} label="Orders Today" value={dashboardData.orders_today} hint="Confirmed orders" />
+          <StatCard icon={TrendingUp} label="Conversion Rate" value={dashboardData.conversion == null ? "—" : `${dashboardData.conversion}%`} hint="Orders / handled leads" />
+          <StatCard icon={Users} label="Total Leads" value={dashboardData.total_leads} hint={`New ${dashboardData.unique_leads} · Call Back ${dashboardData.callback_leads}`} />
+          <StatCard icon={Phone} label="New Lead Calls" value={dashboardData.unique_calls} hint="Calls to new leads" />
+          <StatCard icon={CalendarClock} label="Call Backs" value={dashboardData.todays_callbacks + dashboardData.past_callbacks_done} hint={`Today ${dashboardData.todays_callbacks} · Past done ${dashboardData.past_callbacks_done}`} />
         </div>
 
         <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
@@ -484,18 +557,18 @@ export function AdminDesk({
             <div className="card-body">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-[13px] text-muted">Handled today</p>
-                <p className="text-xl font-semibold leading-7 tabular-nums">{dashboard.total_leads}</p>
+                <p className="text-xl font-semibold leading-7 tabular-nums">{dashboardData.total_leads}</p>
               </div>
               <dl className="mt-2 divide-y divide-line border-t border-line text-[13px]">
                 {[
-                  { label: "New leads", value: dashboard.unique_leads },
-                  { label: "Call Back leads", value: dashboard.callback_leads },
+                  { label: "New leads", value: dashboardData.unique_leads },
+                  { label: "Call Back leads", value: dashboardData.callback_leads },
                 ].map((item) => (
                   <div key={item.label} className="flex items-center justify-between gap-2 py-2.5 last:pb-0">
                     <dt>{item.label}</dt>
                     <dd className="flex items-center gap-3 tabular-nums">
                       <span className="font-medium">{item.value}</span>
-                      <span className="w-10 text-right text-xs text-muted">{dashboard.total_leads > 0 ? `${Math.round((item.value / dashboard.total_leads) * 100)}%` : "—"}</span>
+                      <span className="w-10 text-right text-xs text-muted">{dashboardData.total_leads > 0 ? `${Math.round((item.value / dashboardData.total_leads) * 100)}%` : "—"}</span>
                     </dd>
                   </div>
                 ))}
@@ -538,7 +611,7 @@ export function AdminDesk({
       role="Admin"
       eyebrow="Admin"
       page={`admin-${tab}`}
-      tabs={[...adminTabs]}
+      tabs={adminTabs.map((item) => item.id === "agents" ? { ...item, badge: agentState.pending.length } : item)}
       currentTab={tab}
       onTabChange={changeTab}
     >

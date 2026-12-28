@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AgentDesk } from "@/components/agent-desk";
 import type { AgentAnalyticsData } from "@/components/agent-analytics";
@@ -6,6 +7,22 @@ import { requireProfile } from "@/lib/auth";
 import type { AgentCallbackRow, AgentHistoryRow, AgentHome, DayMetrics } from "@/lib/types";
 
 const tabs = ["db", "active", "history", "callbacks"] as const;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}): Promise<Metadata> {
+  const { tab } = await searchParams;
+  const titles: Record<string, string> = {
+    db: "Dashboard",
+    active: "Active",
+    history: "History",
+    callbacks: "Call Backs",
+  };
+  const title = tab && Object.hasOwn(titles, tab) ? titles[tab] : "Dashboard";
+  return { title: `${title} | SalesFlow` };
+}
 
 export default async function AgentPage({
   searchParams,

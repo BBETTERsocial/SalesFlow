@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminDesk } from "@/components/admin-desk";
 import { Heartbeat } from "@/components/heartbeat";
@@ -5,6 +6,22 @@ import { requireProfile } from "@/lib/auth";
 import type { AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow } from "@/lib/types";
 
 const tabs = ["db", "agents", "leads", "callbacks"] as const;
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}): Promise<Metadata> {
+  const { tab } = await searchParams;
+  const titles: Record<string, string> = {
+    db: "Dashboard",
+    agents: "Agents",
+    leads: "Leads",
+    callbacks: "Call Backs",
+  };
+  const title = tab && Object.hasOwn(titles, tab) ? titles[tab] : "Dashboard";
+  return { title: `${title} | SalesFlow` };
+}
 
 export default async function AdminPage({
   searchParams,

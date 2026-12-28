@@ -4,6 +4,8 @@ import { PublicHeader } from "@/components/public-header";
 import { SignOutButton } from "@/components/sign-out-button";
 import { getSessionProfile } from "@/lib/auth";
 
+export const metadata = { title: "Waiting for approval | SalesFlow" };
+
 export default async function PendingPage() {
   const { profile } = await getSessionProfile();
 

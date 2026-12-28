@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button, CardHeader, Input, StatusBadge, Textarea, cx, initials } from "@/components/ui/primitives";
+import { CopyPhoneButton } from "@/components/ui/copy-phone-button";
 import { formatIst, outcomeLabel, statusLabel } from "@/lib/format";
 import type { ActiveLead, Remark } from "@/lib/types";
 
@@ -87,10 +88,13 @@ export function CustomerDetailCard({ lead }: { lead: ActiveLead }) {
           </div>
         </div>
         {lead.phone ? (
-          <a href={`tel:${lead.phone}`} className="btn btn-secondary tabular-nums">
-            <Phone className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
-            {lead.phone}
-          </a>
+          <div className="flex flex-wrap items-center gap-2">
+            <a href={`tel:${lead.phone}`} className="btn btn-secondary tabular-nums">
+              <Phone className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+              {lead.phone}
+            </a>
+            <CopyPhoneButton key={`${lead.lead_id}-${lead.phone}`} phone={lead.phone} />
+          </div>
         ) : (
           <span className="text-sm text-muted">No phone number</span>
         )}
