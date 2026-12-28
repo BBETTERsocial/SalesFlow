@@ -108,7 +108,22 @@ export function Sidebar({
   return (
     <aside id="app-sidebar" className="app-sidebar" aria-label="Sidebar">
       <div className="sidebar-brand flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
-        <Brand />
+        <a
+          href={role === "Admin" ? "/admin?tab=db" : "/agent?tab=db"}
+          aria-label="SalesFlow dashboard"
+          title="Go to Dashboard"
+          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          onClick={(event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            setLeaderboardOpen(false);
+            onTabChange("db");
+            onCloseMobile();
+            window.scrollTo(0, 0);
+          }}
+        >
+          <Brand />
+        </a>
         <Button variant="ghost" size="icon" className="lg:!hidden" onClick={onCloseMobile} aria-label="Close navigation">
           <X className="h-4 w-4" />
         </Button>
