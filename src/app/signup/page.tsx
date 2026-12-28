@@ -5,7 +5,7 @@ export default function SignupPage() {
   return (
     <>
       <PublicHeader page="signup" />
-      <main className="mx-auto flex min-h-screen w-full max-w-xl items-center px-5 py-10">
+      <main className="mx-auto flex min-h-[calc(100vh-56px)] w-full max-w-[452px] items-center px-4 py-10">
         <SignupForm />
       </main>
     </>

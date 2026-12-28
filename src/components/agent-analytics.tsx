@@ -28,17 +28,17 @@ const ranges = [
 ] as const;
 
 const outcomeStyles = [
-  { key: "ordered", label: "Ordered", color: "#0f6b61" },
-  { key: "not_answered", label: "Not Answered", color: "#c46b4e" },
-  { key: "callback", label: "Call Back", color: "#d9a441" },
-  { key: "not_interested", label: "Not Interested", color: "#7b8794" },
-  { key: "other", label: "Other", color: "#7c6aa6" },
+  { key: "ordered", label: "Ordered", color: "#15803D" },
+  { key: "not_answered", label: "Not Answered", color: "#D97706" },
+  { key: "callback", label: "Call Back", color: "#4F46E5" },
+  { key: "not_interested", label: "Not Interested", color: "#94A3B8" },
+  { key: "other", label: "Other", color: "#2563EB" },
 ] as const;
 
 const series = [
-  { key: "calls", label: "Calls", color: "#0f6b61" },
-  { key: "answered", label: "Answered", color: "#6aaea0" },
-  { key: "orders", label: "Orders", color: "#d9a441" },
+  { key: "calls", label: "Calls", color: "#4F46E5" },
+  { key: "answered", label: "Answered", color: "#A5B4FC" },
+  { key: "orders", label: "Orders", color: "#15803D" },
 ] as const;
 
 function summary(value: { calls: number; answered: number; orders: number }, separator = " · ") {
@@ -131,10 +131,10 @@ export function AgentAnalytics({
 
   if (!view) {
     return (
-      <section className="rounded-[28px] border border-line bg-surface p-6">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl">Analytics</h2>
+      <section className="card card-body">
+        <h2 className="section-title">Analytics</h2>
         <p className="mt-2 text-sm text-muted" role="status">{retryError || "Could not load analytics."}</p>
-        <button type="button" disabled={retrying} onClick={() => void retry()} className="mt-4 rounded-full border border-line px-4 py-2 text-sm font-semibold disabled:opacity-50">
+        <button type="button" disabled={retrying} onClick={() => void retry()} className="btn btn-secondary mt-4">
           {retrying ? "Loading..." : "Try again"}
         </button>
       </section>
@@ -160,13 +160,13 @@ export function AgentAnalytics({
   const maxProduct = Math.max(1, ...products.map((product) => product.calls));
 
   return (
-    <section className="space-y-3" aria-label="Analytics">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-3">
-        <div>
-          <h2 className="font-[family-name:var(--font-display)] text-2xl">Analytics</h2>
-          <p className="text-sm text-muted">Your calling activity and results · IST</p>
+    <section className="space-y-4" aria-label="Analytics">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <h2 className="section-title">Analytics</h2>
+          <p className="text-[13px] text-muted">Your calling activity and results</p>
         </div>
-        <div className="flex gap-1 rounded-full border border-line bg-surface p-1" role="group" aria-label="Analytics date range">
+        <div className="segmented" role="group" aria-label="Analytics date range">
           {ranges.map((item) => (
             <button
               key={item.id}
@@ -176,7 +176,6 @@ export function AgentAnalytics({
                 setRange(item.id);
                 setSelected(null);
               }}
-              className={`rounded-full px-4 py-2 text-sm font-semibold ${range === item.id ? "bg-brand text-white" : "text-muted hover:bg-bg"}`}
             >
               {item.label}
             </button>
@@ -184,24 +183,24 @@ export function AgentAnalytics({
         </div>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-5">
-        <div className="min-w-0 rounded-[28px] border border-line bg-surface p-5 lg:col-span-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-semibold">{range === 1 ? "Hourly activity" : "Daily activity"}</h3>
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="flex min-w-0 flex-col card lg:col-span-3">
+          <div className="card-header">
+            <h3 className="section-title">{range === 1 ? "Hourly activity" : "Daily activity"}</h3>
             <div className="flex flex-wrap gap-3 text-xs text-muted">
               {series.map((item) => (
                 <span key={item.key} className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: item.color }} />
                   {item.label}
                 </span>
               ))}
             </div>
           </div>
 
-          <div className="mt-5 flex h-60 gap-2">
-            <div className="relative w-6 shrink-0 text-right text-xs text-muted" aria-hidden="true">
+          <div className="mx-4 mt-6 flex h-52 gap-2">
+            <div className="relative w-6 shrink-0 text-right text-xs text-muted tabular-nums" aria-hidden="true">
               {ticks.map((tick) => (
-                <span key={tick} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(tick / tickCount) * 100}%` }}>
+                <span key={tick} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${(tick / tickCount) * 100}%` }}>
                   {tick * step}
                 </span>
               ))}
@@ -259,7 +258,7 @@ export function AgentAnalytics({
               ) : null}
             </div>
           </div>
-          <div className="ml-8 mt-2 flex" aria-hidden="true">
+          <div className="mb-4 ml-12 mr-4 mt-2 flex" aria-hidden="true">
             {points.map((point, index) => (
               <div key={`${point.label}-${index}`} className="relative h-5 min-w-0 flex-1">
                 {index % labelEvery === 0 ? (
@@ -270,75 +269,68 @@ export function AgentAnalytics({
               </div>
             ))}
           </div>
-          <p className="mt-3 min-h-5 text-sm text-muted" aria-live="polite">
+          <p className="mt-auto border-t border-line px-4 py-3 text-xs text-muted tabular-nums" aria-live="polite">
             {active
               ? `${active.fullLabel}: ${summary(active)}`
-              : summary(total)}
+              : `Total: ${summary(total)}`}
           </p>
         </div>
 
-        <div className="min-w-0 rounded-[28px] border border-line bg-surface p-5 lg:col-span-2">
-          <h3 className="font-semibold">Call outcomes</h3>
-          <div className="relative mx-auto my-5 h-40 w-40">
-            <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90" role="img" aria-label={`Call outcomes for ${total.calls} calls`}>
-              <circle cx="21" cy="21" r="15.9155" fill="none" stroke="#eee8dc" strokeWidth="5" />
-              {segments.filter((segment) => segment.value > 0).map((segment) => (
-                <circle
-                  key={segment.key}
-                  cx="21"
-                  cy="21"
-                  r="15.9155"
-                  fill="none"
-                  stroke={segment.color}
-                  strokeWidth="5"
-                  strokeDasharray={`${segment.percent} ${100 - segment.percent}`}
-                  strokeDashoffset={-segment.offset}
-                >
-                  <title>{`${segment.label}: ${segment.value}`}</title>
-                </circle>
-              ))}
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="font-[family-name:var(--font-display)] text-3xl">{total.calls}</span>
-              <span className="text-xs text-muted">Total calls</span>
-            </div>
+        <div className="flex min-w-0 flex-col card lg:col-span-2">
+          <div className="card-header">
+            <h3 className="section-title">Call outcomes</h3>
+            <span className="text-xs text-muted tabular-nums">{total.calls} {total.calls === 1 ? "call" : "calls"}</span>
           </div>
-          <ul className="space-y-2 text-sm">
-            {segments.map((segment) => (
-              <li key={segment.key} className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: segment.color }} />
-                  {segment.label}
-                </span>
-                <span className="text-muted">{segment.value} · {Math.round(segment.percent)}%</span>
-              </li>
-            ))}
-          </ul>
+          <div className="card-body flex flex-1 flex-col">
+            <div className="mb-3 flex h-2 overflow-hidden rounded-sm bg-slate-100" role="img" aria-label={`Call outcomes for ${total.calls} calls`}>
+              {segments.filter((segment) => segment.value > 0).map((segment) => (
+                <div key={segment.key} style={{ width: `${segment.percent}%`, backgroundColor: segment.color }} title={`${segment.label}: ${segment.value}`} />
+              ))}
+            </div>
+            <ul className="flex flex-1 flex-col divide-y divide-line text-[13px]">
+              {segments.map((segment) => (
+                <li key={segment.key} className="flex flex-1 flex-col justify-center py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <span className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: segment.color }} />
+                      {segment.label}
+                    </span>
+                    <span className="flex items-center gap-3 tabular-nums">
+                      <span className={segment.value ? "font-medium text-ink" : "text-muted"}>{segment.value}</span>
+                      <span className="w-10 text-right text-xs text-muted">{Math.round(segment.percent)}%</span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
 
-      <div className="rounded-[28px] border border-line bg-surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold">Product performance</h3>
+      <div className="card">
+        <div className="card-header">
+          <h3 className="section-title">Product performance</h3>
           {products.length > 6 ? <span className="text-xs text-muted">Top 6 of {products.length} products</span> : null}
         </div>
+        <div className="card-body">
         {products.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted">Product results will appear after you save a call.</p>
         ) : (
-          <ul className="mt-4 grid gap-x-8 gap-y-4 md:grid-cols-2">
+          <ul className="grid gap-x-8 gap-y-4 md:grid-cols-2">
             {products.slice(0, 6).map((product) => (
               <li key={product.product}>
                 <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-sm">
-                  <span className="font-semibold">{product.product}</span>
+                  <span className="font-medium">{product.product}</span>
                   <span className="text-muted">{product.calls} {product.calls === 1 ? "call" : "calls"} · {product.orders} {product.orders === 1 ? "order" : "orders"}</span>
                 </div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-bg">
-                  <div className="h-full rounded-full bg-brand" style={{ width: `${(product.calls / maxProduct) * 100}%` }} />
+                <div className="h-1.5 overflow-hidden rounded-sm bg-slate-100">
+                  <div className="h-full rounded-sm bg-brand" style={{ width: `${(product.calls / maxProduct) * 100}%` }} />
                 </div>
               </li>
             ))}
           </ul>
         )}
+        </div>
       </div>
     </section>
   );

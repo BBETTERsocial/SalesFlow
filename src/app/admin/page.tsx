@@ -33,7 +33,7 @@ export default async function AdminPage({
 
   if (dashboardResult.error || !dashboardResult.data) {
     return (
-      <main className="mx-auto max-w-3xl px-5 py-16">
+      <main className="card mx-auto mt-16 max-w-3xl p-6">
         <h1 className="text-2xl font-semibold">Could not load admin overview</h1>
         <p className="mt-2 text-muted">{dashboardResult.error?.message ?? "Please refresh and try again."}</p>
       </main>

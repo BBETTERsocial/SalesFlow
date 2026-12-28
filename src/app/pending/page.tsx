@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Clock3 } from "lucide-react";
 import { PublicHeader } from "@/components/public-header";
 import { SignOutButton } from "@/components/sign-out-button";
 import { getSessionProfile } from "@/lib/auth";
@@ -16,10 +17,13 @@ export default async function PendingPage() {
   return (
     <>
       <PublicHeader page="pending" />
-      <main className="mx-auto max-w-xl px-5 py-16">
-        <div className="rounded-[28px] border border-line bg-surface p-8">
-          <h1 className="font-[family-name:var(--font-display)] text-3xl">Waiting for Admin approval.</h1>
-          <p className="mt-3 text-muted">
+      <main className="flex min-h-[calc(100vh-56px)] items-center justify-center px-4 py-10">
+        <div className="card w-full max-w-[440px] p-6 sm:p-8">
+          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-warn">
+            <Clock3 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight">Waiting for Admin approval.</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">
             {profile.full_name}, your agent account is pending. You can sign in, but calling stays locked until Admin accepts you.
           </p>
           <div className="mt-6">

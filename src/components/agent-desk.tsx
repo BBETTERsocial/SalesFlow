@@ -1,18 +1,16 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { ArrowRight, CalendarClock, History, Phone, PhoneCall, ShoppingBag, TrendingUp, Users } from "lucide-react";
 import { AgentAnalytics, type AgentAnalyticsData } from "@/components/agent-analytics";
-import { AppHeader } from "@/components/app-header";
+import { DeskShell } from "@/components/app-header";
+import { ActivityTimeline, CustomerActivity, CustomerDetailCard, DispositionForm, type OutcomeId } from "@/components/customer-detail-card";
+import { DataTable } from "@/components/ui/data-table";
+import { Button, CardHeader, Dropdown, Modal, PageHeader, StatCard, StatusBadge, ToastNotification } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { formatIst, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
-import type {
-  ActiveLead,
-  AgentCallbackRow,
-  AgentHistoryRow,
-  AgentHome,
-  DayMetrics,
-} from "@/lib/types";
+import type { ActiveLead, AgentCallbackRow, AgentHistoryRow, AgentHome, DayMetrics } from "@/lib/types";
 
 const agentTabs = [
   { id: "db", label: "Dashboard" },
@@ -21,16 +19,6 @@ const agentTabs = [
   { id: "callbacks", label: "Call Backs" },
 ] as const;
 const agentTabIds = agentTabs.map((item) => item.id);
-
-const outcomes = [
-  { id: "order_confirmed", title: "Ordered" },
-  { id: "no_answer", title: "Not Answered" },
-  { id: "callback", title: "Call Back" },
-  { id: "not_interested", title: "Not Interested" },
-  { id: "other", title: "Other" },
-] as const;
-
-type OutcomeId = (typeof outcomes)[number]["id"];
 
 export function AgentDesk({
   initialTab,
@@ -63,6 +51,7 @@ export function AgentDesk({
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
+  const [historyDetail, setHistoryDetail] = useState<AgentHistoryRow | null>(null);
 
   async function refreshHome() {
     const [homeResult, dashboardResult, historyResult, callbacksResult, analyticsResult] = await Promise.all([
@@ -157,8 +146,272 @@ export function AgentDesk({
     await refreshHome();
   }
 
-  const header = (
-    <AppHeader
+  const notices = (
+    <ToastNotification
+      error={error}
+      message={message}
+      onDismissError={() => setError("")}
+      onDismissMessage={() => setMessage("")}
+    />
+  );
+
+  function renderContent() {
+    if (tab === "db") {
+      return (
+        <>
+          <PageHeader title="Dashboard" description={`Welcome back, ${name}`} />
+
+          <section className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
+                <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <h2 className="truncate text-sm font-semibold">{lead ? lead.customer_name || "Customer" : "No active lead"}</h2>
+                  {lead ? <StatusBadge label="In Progress" /> : null}
+                </div>
+                <p className="mt-0.5 text-[13px] text-muted">
+                  {lead
+                    ? [lead.phone, lead.product].filter(Boolean).join(" · ")
+                    : home.profile.presence === "on_break"
+                      ? "You are on a break."
+                      : "Open Active to fetch your next lead."}
+                </p>
+              </div>
+            </div>
+            <Button variant="primary" onClick={() => changeTab("active")}>
+              {lead ? "Continue call" : "Go to Active"}
+              <ArrowRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            </Button>
+          </section>
+
+          <div className="kpi-grid">
+            <StatCard icon={ShoppingBag} label="Orders" value={dashboardState.orders} hint={`New ${dashboardState.unique_orders} · Call Back ${dashboardState.callback_orders}`} />
+            <StatCard icon={Phone} label="Calls" value={`${dashboardState.answered_calls} / ${dashboardState.total_calls}`} hint="Answered / Total" />
+            <StatCard icon={TrendingUp} label="Conversion Rate" value={dashboardState.conversion == null ? "—" : `${dashboardState.conversion}%`} hint="Orders / handled leads" />
+            <StatCard icon={CalendarClock} label="Call Backs" value={dashboardState.todays_callbacks + dashboardState.past_callbacks_done} hint={`Today ${dashboardState.todays_callbacks} · Past done ${dashboardState.past_callbacks_done}`} />
+            <StatCard icon={Users} label="Handled Leads" value={dashboardState.handled_leads} hint={`New ${dashboardState.unique_leads} · Due Call Back ${dashboardState.callback_leads}`} />
+          </div>
+
+          <AgentAnalytics data={analyticsData} onData={setAnalyticsData} />
+        </>
+      );
+    }
+
+    if (tab === "history") {
+      return (
+        <>
+          <PageHeader title="History" description="Your assigned leads and previous calls. All times are in IST." />
+          <DataTable
+            rows={historyRows}
+            rowKey={(row, index) => `${row.lead_id}-${index}`}
+            searchText={(row) => [row.name, row.phone, statusLabel(row.status)]}
+            searchPlaceholder="Search history"
+            filters={[
+              { id: "type", label: "Lead types", value: (row) => row.lead_type === "Call Back" ? "Call Back" : "New" },
+              { id: "status", label: "Statuses", value: (row) => statusLabel(row.status) },
+            ]}
+            emptyTitle="No call history"
+            emptyDescription="Leads you work on will appear here."
+            columns={[
+              { id: "name", header: "Lead Name", sortValue: (row) => row.name || "Customer", cell: (row) => <button type="button" className="customer-link text-[13px]" onClick={() => setHistoryDetail(row)}>{row.name || "Customer"}</button> },
+              { id: "phone", header: "Phone Number", cell: (row) => <span className="whitespace-nowrap">{row.phone}</span> },
+              { id: "type", header: "Lead Type", sortValue: (row) => row.lead_type === "Call Back" ? "Call Back" : "New", cell: (row) => <StatusBadge label={row.lead_type === "Call Back" ? "Call Back" : "New"} /> },
+              { id: "status", header: "Status", sortValue: (row) => statusLabel(row.status), cell: (row) => <StatusBadge label={statusLabel(row.status)} /> },
+              {
+                id: "timeline",
+                header: "Call Timeline",
+                sortValue: (row) => row.timeline?.length ? row.timeline[row.timeline.length - 1] : null,
+                cell: (row) => (row.timeline ?? []).map((item) => formatIst(item)).join(" · ") || "—",
+              },
+              {
+                id: "actions",
+                header: "",
+                align: "right",
+                cell: (row) => (
+                  <Dropdown label={`Actions for ${row.name || "Customer"}`}>
+                    {(close) => (
+                      <>
+                        <button type="button" className="menu-item" onClick={() => { setHistoryDetail(row); close(); }}>
+                          <History className="h-4 w-4" strokeWidth={1.75} /> View timeline
+                        </button>
+                        {row.phone ? <a className="menu-item" href={`tel:${row.phone}`}><Phone className="h-4 w-4" strokeWidth={1.75} /> Call customer</a> : null}
+                      </>
+                    )}
+                  </Dropdown>
+                ),
+              },
+            ]}
+          />
+          <Modal open={historyDetail !== null} onClose={() => setHistoryDetail(null)} title={historyDetail?.name || "Customer"} description={historyDetail ? `${historyDetail.phone} · ${statusLabel(historyDetail.status)}` : undefined}>
+            {historyDetail ? (
+              <ActivityTimeline
+                items={(historyDetail.timeline ?? []).map((time, index) => ({ id: index, title: `Call ${index + 1}`, time }))}
+                empty="No calls recorded for this lead."
+              />
+            ) : null}
+          </Modal>
+        </>
+      );
+    }
+
+    if (tab === "callbacks") {
+      return (
+        <>
+          <PageHeader title="Call Backs" description="Customers scheduled for a follow-up. All times are in IST." />
+          <DataTable
+            rows={callbackRows}
+            rowKey={(row, index) => `${row.lead_id}-${index}`}
+            searchText={(row) => [row.name, row.phone, row.reason]}
+            searchPlaceholder="Search call backs"
+            emptyTitle="No call backs"
+            emptyDescription="Scheduled follow-ups will appear here."
+            columns={[
+              { id: "name", header: "Lead Name", sortValue: (row) => row.name || "Customer", cell: (row) => <span className="font-medium text-ink">{row.name || "Customer"}</span> },
+              { id: "phone", header: "Phone Number", cell: (row) => <span className="whitespace-nowrap">{row.phone}</span> },
+              { id: "first", header: "First Called", sortValue: (row) => row.first_called, cell: (row) => <span className="whitespace-nowrap">{formatIst(row.first_called)}</span> },
+              { id: "reason", header: "Reason / Remark", cell: (row) => row.reason || "—" },
+              { id: "callback", header: "Call Back Time & Date", sortValue: (row) => row.callback_at, cell: (row) => <span className="whitespace-nowrap">{formatIst(row.callback_at)}</span> },
+            ]}
+          />
+        </>
+      );
+    }
+
+    const fetchDisabled = pending || Boolean(lead) || home.profile.presence === "on_break";
+
+    return (
+      <>
+        <PageHeader
+          title="Active calls"
+          description="Work with one customer at a time and save the result of each call."
+          actions={
+            <>
+              <div className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5" role="group" aria-label="Availability">
+                <button
+                  type="button"
+                  aria-pressed={home.profile.presence !== "on_break"}
+                  disabled={pending}
+                  onClick={() => {
+                    if (home.profile.presence === "on_break") void setAvailable(true);
+                  }}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${home.profile.presence !== "on_break" ? "bg-ok text-white" : "text-muted hover:text-ok"}`}
+                >
+                  Available
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={home.profile.presence === "on_break"}
+                  disabled={pending}
+                  onClick={() => {
+                    if (home.profile.presence !== "on_break") void setAvailable(false);
+                  }}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${home.profile.presence === "on_break" ? "bg-danger text-white" : "text-muted hover:text-danger"}`}
+                >
+                  Break
+                </button>
+              </div>
+              {lead ? (
+                <Button variant="secondary" onClick={fetchLead} disabled={fetchDisabled} title="Save the current call result before fetching another lead">
+                  <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  Fetch Lead
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+
+        {lead ? (
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] xl:gap-6">
+            <div className="min-w-0 space-y-4">
+              <CustomerDetailCard lead={lead} />
+              <CustomerActivity lead={lead} />
+            </div>
+            <div className="min-w-0 lg:sticky lg:top-[72px]">
+              <DispositionForm
+                outcome={outcome}
+                remark={remark}
+                callbackAt={callbackAt}
+                pending={pending}
+                error={error}
+                onOutcome={setOutcome}
+                onRemark={setRemark}
+                onCallbackAt={setCallbackAt}
+                onSubmit={saveOutcome}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
+            <section className="card">
+              <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+                <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand">
+                    <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-semibold">{home.profile.presence === "on_break" ? "You are on a break" : "No active lead"}</h2>
+                    <p className="mt-1 max-w-lg text-[13px] leading-5 text-muted">
+                      {home.profile.presence === "on_break"
+                        ? "Select Available when you are ready to continue calling."
+                        : "Fetch one lead when you are ready to call. Due call backs and retries are assigned first."}
+                    </p>
+                  </div>
+                </div>
+                <Button variant="primary" onClick={fetchLead} disabled={fetchDisabled}>
+                  <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {pending ? "Fetching..." : "Fetch Lead"}
+                </Button>
+              </div>
+            </section>
+            <section className="card">
+              <CardHeader title="Call history" actions={<Button variant="ghost" size="sm" onClick={() => changeTab("history")}>View all</Button>} />
+              {historyRows.length === 0 ? (
+                <p className="card-body text-[13px] text-muted">Leads you work on will appear here.</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {historyRows.slice(0, 5).map((row, index) => (
+                    <li key={`${row.lead_id}-${index}`}>
+                      <button type="button" onClick={() => setHistoryDetail(row)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-subtle">
+                        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                          <span className="truncate text-[13px] font-medium text-ink">{row.name || "Customer"}</span>
+                          <span className="text-xs text-muted tabular-nums">{row.phone}</span>
+                        </span>
+                        <StatusBadge label={statusLabel(row.status)} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            </div>
+            <section className="card">
+              <CardHeader title="Upcoming call backs" actions={<Button variant="ghost" size="sm" onClick={() => changeTab("callbacks")}>View all</Button>} />
+              <div className="card-body">
+                {callbackRows.length === 0 ? (
+                  <p className="text-[13px] text-muted">No call backs scheduled.</p>
+                ) : (
+                  <ul className="divide-y divide-line">
+                    {callbackRows.slice(0, 5).map((row, index) => (
+                      <li key={`${row.lead_id}-${index}`} className="py-3 first:pt-0 last:pb-0">
+                        <p className="text-sm font-medium">{row.name || "Customer"}</p>
+                        <p className="mt-0.5 text-xs text-muted">{formatIst(row.callback_at)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <DeskShell
       name={name}
       role="Agent"
       eyebrow="Agent desk"
@@ -166,226 +419,9 @@ export function AgentDesk({
       tabs={[...agentTabs]}
       currentTab={tab}
       onTabChange={changeTab}
-    />
-  );
-
-  if (tab === "db") {
-    return (
-      <>
-        {header}
-        <main className="mx-auto w-full max-w-6xl space-y-3 px-5 py-6">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <Kpi label="Orders" value={String(dashboardState.orders)} hint={`New ${dashboardState.unique_orders} · Call Back ${dashboardState.callback_orders}`} />
-            <Kpi label="Calls" value={`${dashboardState.answered_calls} / ${dashboardState.total_calls}`} hint="Answered / Total" />
-            <Kpi label="Conversion Rate" value={dashboardState.conversion == null ? "—" : `${dashboardState.conversion}%`} />
-            <Kpi label="Call Backs" value={String(dashboardState.todays_callbacks + dashboardState.past_callbacks_done)} hint={`Today ${dashboardState.todays_callbacks} · Past done ${dashboardState.past_callbacks_done}`} />
-            <Kpi label="Handled Leads" value={String(dashboardState.handled_leads)} hint={`New ${dashboardState.unique_leads} · Due Call Back ${dashboardState.callback_leads}`} />
-          </div>
-          <AgentAnalytics data={analyticsData} onData={setAnalyticsData} />
-        </main>
-      </>
-    );
-  }
-
-  if (tab === "history") {
-    return (
-      <>
-        {header}
-        <main className="mx-auto w-full max-w-6xl px-5 py-6">
-          <Table
-            headers={["Lead Name", "Phone Number", "Lead Type", "Status", "Call Timeline"]}
-            rows={historyRows.map((row) => [
-              row.name || "Customer",
-              row.phone,
-              row.lead_type === "Call Back" ? "Call Back" : "New",
-              statusLabel(row.status),
-              (row.timeline ?? []).map((item) => formatIst(item)).join(" · ") || "—",
-            ])}
-          />
-        </main>
-      </>
-    );
-  }
-
-  if (tab === "callbacks") {
-    return (
-      <>
-        {header}
-        <main className="mx-auto w-full max-w-6xl px-5 py-6">
-          <Table
-            headers={["Lead Name", "Phone Number", "First Called", "Reason / Remark", "Call Back Time & Date"]}
-            rows={callbackRows.map((row) => [
-              row.name || "Customer",
-              row.phone,
-              formatIst(row.first_called),
-              row.reason || "—",
-              formatIst(row.callback_at),
-            ])}
-          />
-        </main>
-      </>
-    );
-  }
-
-  const fetchDisabled = pending || Boolean(lead) || home.profile.presence === "on_break";
-
-  return (
-    <>
-      {header}
-    <main className="mx-auto w-full max-w-6xl space-y-5 px-5 py-6">
-      <section className="rounded-[28px] border border-line bg-surface p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-brand">Active</p>
-            <h2 className="mt-1 font-[family-name:var(--font-display)] text-3xl">
-              {lead ? lead.customer_name || "Customer" : "No active lead"}
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex items-center gap-0.5 rounded-full border border-line bg-bg p-0.5" role="group" aria-label="Availability">
-              <button
-                type="button"
-                aria-pressed={home.profile.presence !== "on_break"}
-                disabled={pending}
-                onClick={() => {
-                  if (home.profile.presence === "on_break") void setAvailable(true);
-                }}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${home.profile.presence !== "on_break" ? "bg-green-600 text-white" : "text-muted hover:text-green-700"}`}
-              >
-                Available
-              </button>
-              <button
-                type="button"
-                aria-pressed={home.profile.presence === "on_break"}
-                disabled={pending}
-                onClick={() => {
-                  if (home.profile.presence !== "on_break") void setAvailable(false);
-                }}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${home.profile.presence === "on_break" ? "bg-red-600 text-white" : "text-muted hover:text-red-700"}`}
-              >
-                Break
-              </button>
-            </div>
-            <button className="rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" onClick={fetchLead} disabled={fetchDisabled}>
-              Fetch Lead
-            </button>
-          </div>
-        </div>
-
-        {lead ? (
-          <div className="mt-6 space-y-4">
-            <LeadBadge lead={lead} />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Info label="Name" value={lead.customer_name || "Customer"} />
-              <Info label="Phone Number" value={lead.phone ?? "—"} href={lead.phone ? `tel:${lead.phone}` : undefined} />
-              <Info label="Product" value={lead.product || "—"} />
-            </div>
-          </div>
-        ) : (
-          <p className="mt-6 text-muted">Fetch one lead when you are ready to call.</p>
-        )}
-      </section>
-
-      {lead ? (
-        <form onSubmit={saveOutcome} className="rounded-[28px] border border-line bg-surface p-6">
-          <h3 className="font-[family-name:var(--font-display)] text-2xl">Save status</h3>
-          <div className="mt-5 grid gap-3 md:grid-cols-2">
-            {outcomes.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setOutcome(item.id)}
-                className={`rounded-2xl border px-4 py-3 text-left font-semibold ${
-                  outcome === item.id ? "border-brand bg-[#e7f3f1]" : "border-line bg-white"
-                }`}
-              >
-                {item.title}
-              </button>
-            ))}
-          </div>
-          {outcome === "callback" ? (
-            <label className="mt-4 block text-sm font-semibold">
-              Date & Time
-              <input className="mt-2 w-full rounded-2xl border border-line px-4 py-3" type="datetime-local" value={callbackAt} onChange={(event) => setCallbackAt(event.target.value)} required />
-            </label>
-          ) : null}
-          <label className="mt-4 block text-sm font-semibold">
-            Remark {outcome === "other" ? "(required)" : "(optional)"}
-            <textarea className="mt-2 min-h-24 w-full rounded-2xl border border-line px-4 py-3" value={remark} onChange={(event) => setRemark(event.target.value)} required={outcome === "other"} />
-          </label>
-          <button className="mt-5 rounded-2xl bg-ink px-5 py-3 font-semibold text-white disabled:opacity-50" type="submit" disabled={pending}>
-            Save
-          </button>
-        </form>
-      ) : null}
-
-      {error ? <p className="rounded-2xl bg-[#f8e8e6] px-4 py-3 text-sm text-danger">{error}</p> : null}
-      {message ? <p className="rounded-2xl bg-[#e5f4ec] px-4 py-3 text-sm text-ok">{message}</p> : null}
-    </main>
-    </>
-  );
-}
-
-function LeadBadge({ lead }: { lead: ActiveLead }) {
-  if (lead.lead_type === "CALL_BACK") {
-    return (
-      <div className="rounded-2xl bg-[#fff4e5] px-4 py-3 text-warn">
-        <p className="font-semibold">CALL BACK</p>
-        <p className="text-sm">{formatIst(lead.promised_callback_at)} · {lead.last_remark || "No last remark"}</p>
-      </div>
-    );
-  }
-  if (lead.lead_type === "RETRY") {
-    return (
-      <div className="rounded-2xl bg-[#f8e8e6] px-4 py-3 text-danger">
-        <p className="font-semibold">RETRY (Attempt {Math.min(lead.attempt_count + 1, 3)}/3)</p>
-        <p className="text-sm">Last attempt {formatIst(lead.last_attempt_at)}</p>
-      </div>
-    );
-  }
-  return (
-    <div className="rounded-2xl bg-[#e7f3f1] px-4 py-3 text-brand">
-      <p className="font-semibold">NEW LEAD</p>
-    </div>
-  );
-}
-
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-[24px] border border-line bg-surface p-4">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="mt-2 font-[family-name:var(--font-display)] text-3xl">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
-    </div>
-  );
-}
-
-function Info({ label, value, href }: { label: string; value: string; href?: string }) {
-  return (
-    <div className="rounded-2xl bg-bg px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      {href ? <a className="mt-1 block text-lg font-semibold text-brand" href={href}>{value}</a> : <p className="mt-1 text-lg font-semibold">{value}</p>}
-    </div>
-  );
-}
-
-function Table({ headers, rows }: { headers: string[]; rows: string[][] }) {
-  return (
-    <div className="table-scroll rounded-[28px] border border-line bg-surface p-5">
-      <table className="min-w-full text-left text-sm">
-        <thead className="text-muted">
-          <tr>{headers.map((header) => <th key={header} className="px-3 py-2 font-semibold">{header}</th>)}</tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 ? (
-            <tr><td className="px-3 py-4 text-muted" colSpan={headers.length}>No records.</td></tr>
-          ) : rows.map((row, index) => (
-            <tr key={index} className="border-t border-line">
-              {row.map((cell, cellIndex) => <td key={cellIndex} className="px-3 py-3">{cell}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    >
+      {renderContent()}
+      {notices}
+    </DeskShell>
   );
 }

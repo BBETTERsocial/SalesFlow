@@ -1,19 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
+import {
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PhoneCall,
+  Users,
+  ContactRound,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { GuideButton } from "@/components/guide-button";
 import { LeaderboardButton } from "@/components/leaderboard-button";
+import { Button, Dropdown, cx, initials } from "@/components/ui/primitives";
 
-export function AppHeader({
-  name,
-  role,
-  eyebrow,
-  page,
-  tabs,
-  currentTab,
-  onTabChange,
-}: {
+export function Brand({ showName = true }: { showName?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <Image src="/salesflow-logo.png" alt="" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg" priority />
+      {showName ? <span className="sidebar-text text-[16px] font-semibold tracking-tight">SalesFlow</span> : null}
+    </div>
+  );
+}
+
+type ShellProps = {
   name: string;
   role: string;
   eyebrow: string;
@@ -21,8 +40,33 @@ export function AppHeader({
   tabs: { id: string; label: string }[];
   currentTab: string;
   onTabChange: (tab: string) => void;
+};
+
+export function Sidebar({
+  name,
+  role,
+  eyebrow,
+  tabs,
+  currentTab,
+  onTabChange,
+  collapsed,
+  onCloseMobile,
+  leaderboardOpen,
+  setLeaderboardOpen,
+}: Omit<ShellProps, "page"> & {
+  collapsed: boolean;
+  onCloseMobile: () => void;
+  leaderboardOpen: boolean;
+  setLeaderboardOpen: (open: boolean) => void;
 }) {
-  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const icons: Record<string, LucideIcon> = {
+    db: LayoutDashboard,
+    active: PhoneCall,
+    history: History,
+    callbacks: CalendarClock,
+    agents: Users,
+    leads: ContactRound,
+  };
 
   async function signOut() {
     const supabase = createClient();
@@ -31,42 +75,172 @@ export function AppHeader({
   }
 
   return (
-    <header className="border-b border-line bg-surface">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">{eyebrow}</p>
-          <h1 className="font-[family-name:var(--font-display)] text-2xl">SalesFlow</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <GuideButton page={page} />
-          <div className="text-right">
-            <p className="font-semibold">{name}</p>
-            <p className="text-sm capitalize text-muted">{role}</p>
-          </div>
-          <button
-            className="rounded-full border border-line px-4 py-2 text-sm font-semibold"
-            onClick={signOut}
-            type="button"
-          >
-            Sign out
-          </button>
+    <aside id="app-sidebar" className="app-sidebar" aria-label="Sidebar">
+      <div className="sidebar-brand flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
+        <Brand />
+        <Button variant="ghost" size="icon" className="lg:!hidden" onClick={onCloseMobile} aria-label="Close navigation">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 py-5">
+        <p className="sidebar-text mb-2 px-3 text-xs font-medium text-muted-2">{eyebrow}</p>
+        <nav aria-label="Main navigation" className="space-y-1">
+          {tabs.map((tab, index) => {
+            const Icon = icons[tab.id] ?? LayoutDashboard;
+            const active = !leaderboardOpen && currentTab === tab.id;
+            const group = tab.id === "leads" ? "Customer records" : tab.id === "history" ? "Customer records" : null;
+            return (
+              <Fragment key={tab.id}>
+              {group && index > 0 ? (
+                <div className={collapsed ? "lg:pt-0 pt-5" : "pt-5"}>
+                  <div className="sidebar-group-divider" aria-hidden="true" />
+                  <p className="sidebar-text mb-2 px-3 text-xs font-medium text-muted-2">{group}</p>
+                </div>
+              ) : null}
+              <button
+                key={tab.id}
+                type="button"
+                title={collapsed ? tab.label : undefined}
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  onTabChange(tab.id);
+                  onCloseMobile();
+                }}
+                className={cx("sidebar-link", active && "active")}
+              >
+                <Icon strokeWidth={1.75} aria-hidden="true" />
+                <span className="sidebar-text">{tab.label}</span>
+              </button>
+              </Fragment>
+            );
+          })}
+          <LeaderboardButton variant="tab" collapsed={collapsed} onOpenChange={setLeaderboardOpen} />
+        </nav>
+      </div>
+
+      <div className="shrink-0 border-t border-line p-3">
+        <div className="[&>div]:flex [&>div]:w-full">
+        <Dropdown
+          label="Account menu"
+          align="left"
+          direction="up"
+          triggerClassName={cx("flex w-full items-center gap-2 rounded-lg p-2 text-left hover:bg-slate-100", collapsed && "lg:justify-center lg:px-0")}
+          trigger={
+            <>
+              <span className="avatar">{initials(name)}</span>
+              <span className="sidebar-text min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-ink">{name}</span>
+                {name.trim().toLowerCase() !== role.toLowerCase() ? <span className="block text-xs text-muted">{role}</span> : null}
+              </span>
+              <ChevronDown className="sidebar-text h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            </>
+          }
+        >
+          {() => (
+            <button type="button" className="menu-item" onClick={signOut}>
+              <LogOut className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              Sign out
+            </button>
+          )}
+        </Dropdown>
         </div>
       </div>
-      <nav className="mx-auto flex w-full max-w-6xl flex-wrap gap-2 px-5 pb-4">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onTabChange(tab.id)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${
-              !leaderboardOpen && currentTab === tab.id ? "bg-brand text-white" : "border border-line"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-        <LeaderboardButton variant="tab" onOpenChange={setLeaderboardOpen} />
-      </nav>
+    </aside>
+  );
+}
+
+export function AppHeader({
+  role,
+  page,
+  currentLabel,
+  onOpenMobile,
+  mobileOpen,
+  collapsed,
+  onToggleCollapse,
+}: {
+  role: string;
+  page: string;
+  currentLabel: string;
+  onOpenMobile: () => void;
+  mobileOpen: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}) {
+  return (
+    <header className="sticky top-0 z-20 flex h-14 items-center border-b border-line bg-surface">
+      <div className="app-header-inner">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-ml-2 !hidden lg:!inline-flex"
+          onClick={onToggleCollapse}
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          aria-controls="app-sidebar"
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          {collapsed ? <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} /> : <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />}
+        </Button>
+        <span className="mr-1 hidden h-4 w-px bg-line lg:block" aria-hidden="true" />
+        <Button variant="ghost" size="icon" className="lg:!hidden" onClick={onOpenMobile} aria-label="Open navigation" aria-expanded={mobileOpen} aria-controls="app-sidebar">
+          <Menu className="h-5 w-5" strokeWidth={1.75} />
+        </Button>
+        <span className="hidden text-[13px] text-muted sm:inline">{role}</span>
+        <ChevronRight className="hidden h-3.5 w-3.5 text-muted sm:block" aria-hidden="true" />
+        <span className="truncate text-[13px] font-medium">{currentLabel}</span>
+      </div>
+      <div className="flex items-center gap-3">
+        <GuideButton page={page} />
+      </div>
+      </div>
     </header>
+  );
+}
+
+export function DeskShell({ children, ...props }: ShellProps & { children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function key(event: KeyboardEvent) {
+      if (event.key === "Escape" && !leaderboardOpen) setMobileOpen(false);
+    }
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [mobileOpen, leaderboardOpen]);
+
+  const currentLabel = leaderboardOpen
+    ? "Leaderboard"
+    : props.tabs.find((tab) => tab.id === props.currentTab)?.label ?? "Dashboard";
+
+  return (
+    <div className="app-shell" data-collapsed={collapsed} data-mobile-open={mobileOpen}>
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-30 bg-gray-950/40 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden="true" />
+      ) : null}
+      <Sidebar
+        {...props}
+        collapsed={collapsed}
+        onCloseMobile={() => setMobileOpen(false)}
+        leaderboardOpen={leaderboardOpen}
+        setLeaderboardOpen={setLeaderboardOpen}
+      />
+      <div className="app-content">
+        <AppHeader
+          role={props.role}
+          page={props.page}
+          currentLabel={currentLabel}
+          onOpenMobile={() => setMobileOpen(true)}
+          mobileOpen={mobileOpen}
+          collapsed={collapsed}
+          onToggleCollapse={() => setCollapsed((value) => !value)}
+        />
+        <main className="app-main">{children}</main>
+      </div>
+    </div>
   );
 }

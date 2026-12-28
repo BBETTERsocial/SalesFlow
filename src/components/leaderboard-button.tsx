@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { EmptyState, Modal, Segmented, cx } from "@/components/ui/primitives";
 import type { LeaderboardRow } from "@/lib/types";
 
 const ranges = [
@@ -13,22 +14,19 @@ const ranges = [
 
 export function LeaderboardButton({
   variant = "header",
+  collapsed = false,
   onOpenChange,
 }: {
   variant?: "header" | "tab";
+  collapsed?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [range, setRange] = useState<(typeof ranges)[number]["id"]>("today");
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -59,79 +57,12 @@ export function LeaderboardButton({
     setRows((data as LeaderboardRow[]) ?? []);
   }
 
-  const modal =
-    open && mounted
-      ? createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-            onClick={() => setOpen(false)}
-          >
-            <div
-              className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-surface p-6 shadow-xl"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-[family-name:var(--font-display)] text-2xl">Leaderboard</h2>
-                <button className="text-sm font-semibold" type="button" onClick={() => setOpen(false)}>
-                  Close
-                </button>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {ranges.map((item) => (
-                  <button
-                    key={item.id}
-                    className={`rounded-full px-3 py-1 text-sm font-semibold ${
-                      range === item.id ? "bg-brand text-white" : "border border-line"
-                    }`}
-                    type="button"
-                    onClick={() => void load(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
-              {loading ? <p className="mt-4 text-sm text-muted">Loading leaderboard...</p> : null}
-              <div className="mt-4 overflow-x-auto">
-                <table className="min-w-full text-left text-sm">
-                  <thead className="text-muted">
-                    <tr>
-                      <th className="px-2 py-2">Rank</th>
-                      <th className="px-2 py-2">Agent Name</th>
-                      <th className="px-2 py-2">Orders</th>
-                      <th className="px-2 py-2">Conversion Rate (%)</th>
-                      <th className="px-2 py-2">Handled Leads</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row, index) => (
-                      <tr
-                        key={row.agent_id}
-                        className={`border-t border-line ${row.is_self ? "bg-[#e7f3f1]" : ""}`}
-                      >
-                        <td className="px-2 py-2">{index + 1}</td>
-                        <td className="px-2 py-2 font-semibold">{row.agent_name}</td>
-                        <td className="px-2 py-2">{row.orders}</td>
-                        <td className="px-2 py-2">{row.conversion == null ? "—" : `${row.conversion}%`}</td>
-                        <td className="px-2 py-2">{row.handled_leads}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
-
   return (
     <>
       <button
-        className={`rounded-full ${variant === "tab" ? "px-4" : "px-3"} py-2 text-sm font-semibold ${
-          open ? "bg-brand text-white" : "border border-line"
-        }`}
+        className={variant === "tab" ? cx("sidebar-link", open && "active") : "btn btn-secondary"}
         type="button"
+        title={collapsed ? "Leaderboard" : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -139,9 +70,62 @@ export function LeaderboardButton({
           void load(range);
         }}
       >
-        Leaderboard
+        <Trophy strokeWidth={1.75} aria-hidden="true" className="h-4 w-4" />
+        <span className="sidebar-text">Leaderboard</span>
       </button>
-      {modal}
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Leaderboard"
+        description="Agent rankings by orders, conversion rate, and handled leads."
+        size="lg"
+      >
+        <div className="mb-4">
+          <Segmented
+            label="Leaderboard period"
+            value={range}
+            options={ranges.map((item) => ({ value: item.id, label: item.label }))}
+            onChange={(value) => void load(value)}
+          />
+        </div>
+        {error ? <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-danger">{error}</p> : null}
+        {loading ? (
+          <div role="status" aria-label="Loading leaderboard" className="space-y-2">
+            {[0, 1, 2, 3].map((item) => <div key={item} className="skeleton h-10" />)}
+          </div>
+        ) : !error && rows.length === 0 ? (
+          <EmptyState title="No leaderboard results" description="Results will appear here for the selected period." icon={Trophy} />
+        ) : !error ? (
+          <div className="overflow-x-auto rounded-lg border border-line">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Rank</th>
+                  <th scope="col">Agent Name</th>
+                  <th scope="col" className="align-right">Orders</th>
+                  <th scope="col" className="align-right">Conversion Rate</th>
+                  <th scope="col" className="align-right">Handled Leads</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, index) => (
+                  <tr key={row.agent_id} className={row.is_self ? "[&>td]:!bg-brand-soft" : ""}>
+                    <td>{index + 1}</td>
+                    <td className="!font-medium !text-ink">
+                      {row.agent_name}
+                      {row.is_self ? <span className="ml-2 text-xs font-normal text-brand">You</span> : null}
+                    </td>
+                    <td className="align-right">{row.orders}</td>
+                    <td className="align-right">{row.conversion == null ? "—" : `${row.conversion}%`}</td>
+                    <td className="align-right">{row.handled_leads}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </Modal>
     </>
   );
 }
+

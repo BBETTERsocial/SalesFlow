@@ -11,7 +11,7 @@ export function SignOutButton() {
 
   return (
     <button
-      className="rounded-full border border-line px-4 py-2 text-sm font-semibold"
+      className="btn btn-secondary"
       onClick={signOut}
       type="button"
     >

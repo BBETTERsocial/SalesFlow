@@ -45,15 +45,15 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-[28px] border border-line bg-surface p-8 shadow-[0_20px_60px_rgba(28,36,33,0.06)] md:p-10"
+      className="card w-full p-6 sm:p-8"
     >
-      <h2 className="font-[family-name:var(--font-display)] text-3xl">Sign in</h2>
-      <p className="mt-2 text-muted">Agents can also create an account and wait for Admin approval.</p>
+      <h1 className="page-title">Sign in</h1>
+      <p className="mt-2 text-sm text-muted">Agents can also create an account and wait for Admin approval.</p>
 
-      <label className="mt-8 block text-sm font-semibold">
+      <label className="field-label mt-6">
         Email
         <input
-          className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none ring-brand focus:ring-2"
+          className="input !min-h-10"
           type="email"
           autoComplete="username"
           value={email}
@@ -62,10 +62,10 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
         />
       </label>
 
-      <label className="mt-4 block text-sm font-semibold">
+      <label className="field-label mt-4">
         Password
         <input
-          className="mt-2 w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none ring-brand focus:ring-2"
+          className="input !min-h-10"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -75,11 +75,11 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
       </label>
 
       {error ? (
-        <p className="mt-4 rounded-2xl bg-[#f8e8e6] px-4 py-3 text-sm text-danger">{error}</p>
+        <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>
       ) : null}
 
       <button
-        className="mt-6 w-full rounded-2xl bg-brand px-4 py-3 font-semibold text-white transition hover:bg-brand-dark disabled:opacity-60"
+        className="btn btn-primary mt-6 !min-h-10 w-full"
         type="submit"
         disabled={pending}
       >
@@ -87,7 +87,7 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
       </button>
       <p className="mt-4 text-sm text-muted">
         New agent?{" "}
-        <Link className="font-semibold text-brand" href="/signup">
+        <Link className="font-medium text-brand hover:underline" href="/signup">
           Create an account
         </Link>
       </p>
