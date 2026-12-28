@@ -242,19 +242,29 @@ export function AgentDesk({
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className={`text-xs font-semibold ${home.profile.presence === "on_break" ? "text-danger" : "text-muted"}`}>Break</span>
-              <div className="checkbox">
-                <input
-                  id="agent-availability"
-                  type="checkbox"
-                  checked={home.profile.presence !== "on_break"}
-                  disabled={pending}
-                  aria-label={home.profile.presence === "on_break" ? "Go available" : "Go on break"}
-                  onChange={(event) => void setAvailable(event.target.checked)}
-                />
-              </div>
-              <span className={`text-xs font-semibold ${home.profile.presence !== "on_break" ? "text-ok" : "text-muted"}`}>Available</span>
+            <div className="inline-flex items-center gap-0.5 rounded-full border border-line bg-bg p-0.5" role="group" aria-label="Availability">
+              <button
+                type="button"
+                aria-pressed={home.profile.presence !== "on_break"}
+                disabled={pending}
+                onClick={() => {
+                  if (home.profile.presence === "on_break") void setAvailable(true);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${home.profile.presence !== "on_break" ? "bg-green-600 text-white" : "text-muted hover:text-green-700"}`}
+              >
+                Available
+              </button>
+              <button
+                type="button"
+                aria-pressed={home.profile.presence === "on_break"}
+                disabled={pending}
+                onClick={() => {
+                  if (home.profile.presence !== "on_break") void setAvailable(false);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${home.profile.presence === "on_break" ? "bg-red-600 text-white" : "text-muted hover:text-red-700"}`}
+              >
+                Break
+              </button>
             </div>
             <button className="rounded-full bg-brand px-5 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" onClick={fetchLead} disabled={fetchDisabled}>
               Fetch Lead

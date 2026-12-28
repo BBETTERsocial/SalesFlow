@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { GuideButton } from "@/components/guide-button";
 import { LeaderboardButton } from "@/components/leaderboard-button";
@@ -21,6 +22,8 @@ export function AppHeader({
   currentTab: string;
   onTabChange: (tab: string) => void;
 }) {
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+
   async function signOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
@@ -56,13 +59,13 @@ export function AppHeader({
             type="button"
             onClick={() => onTabChange(tab.id)}
             className={`rounded-full px-4 py-2 text-sm font-semibold ${
-              currentTab === tab.id ? "bg-brand text-white" : "border border-line"
+              !leaderboardOpen && currentTab === tab.id ? "bg-brand text-white" : "border border-line"
             }`}
           >
             {tab.label}
           </button>
         ))}
-        <LeaderboardButton variant="tab" />
+        <LeaderboardButton variant="tab" onOpenChange={setLeaderboardOpen} />
       </nav>
     </header>
   );

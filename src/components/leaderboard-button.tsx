@@ -13,8 +13,10 @@ const ranges = [
 
 export function LeaderboardButton({
   variant = "header",
+  onOpenChange,
 }: {
   variant?: "header" | "tab";
+  onOpenChange?: (open: boolean) => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [mounted, setMounted] = useState(false);
@@ -27,6 +29,10 @@ export function LeaderboardButton({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,12 +128,12 @@ export function LeaderboardButton({
   return (
     <>
       <button
-        className={
-          variant === "tab"
-            ? "rounded-full border border-line px-4 py-2 text-sm font-semibold"
-            : "rounded-full border border-line px-3 py-2 text-sm font-semibold"
-        }
+        className={`rounded-full ${variant === "tab" ? "px-4" : "px-3"} py-2 text-sm font-semibold ${
+          open ? "bg-brand text-white" : "border border-line"
+        }`}
         type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         onClick={() => {
           setOpen(true);
           void load(range);
