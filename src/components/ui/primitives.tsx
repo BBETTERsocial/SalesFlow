@@ -189,6 +189,32 @@ export function FilterBar({ children, className }: { children: ReactNode; classN
   return <div className={cx("flex flex-wrap items-center gap-2 border-b border-line px-4 py-3", className)}>{children}</div>;
 }
 
+export function Toggle({
+  checked,
+  onChange,
+  disabled,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      className="toggle"
+      onClick={() => onChange(!checked)}
+    >
+      <span className="toggle-thumb" aria-hidden="true" />
+    </button>
+  );
+}
+
 export function Segmented<T extends string | number>({
   value,
   options,

@@ -4,7 +4,7 @@ import { FormEvent, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
 import { DeskShell } from "@/components/app-header";
 import { DataTable } from "@/components/ui/data-table";
-import { Button, CardHeader, Dropdown, EmptyState, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, initials } from "@/components/ui/primitives";
+import { Button, CardHeader, Dropdown, EmptyState, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, Toggle, initials } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { CurrentDate } from "@/components/ui/current-date";
 import { formatIst, statusLabel } from "@/lib/format";
@@ -278,9 +278,12 @@ export function AdminDesk({
               {
                 id: "access", header: "Access", align: "right",
                 cell: (row) => (
-                  <Button size="sm" variant={row.is_active ? "secondary" : "primary"} disabled={pending} onClick={() => toggleAccess(row.id, !row.is_active)}>
-                    {row.is_active ? "Disable" : "Enable"}
-                  </Button>
+                  <Toggle
+                    checked={row.is_active}
+                    disabled={pending}
+                    label={row.is_active ? `Disable access for ${row.full_name}` : `Enable access for ${row.full_name}`}
+                    onChange={(nextActive) => void toggleAccess(row.id, nextActive)}
+                  />
                 ),
               },
             ]}
