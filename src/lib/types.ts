@@ -4,6 +4,21 @@ export type Remark = {
   created_at: string;
 };
 
+export type BreakType = "break_1" | "break_2" | "lunch" | "follow_up_ndr" | "meeting";
+
+export type DayTime = {
+  available_seconds: number;
+  break_seconds: number;
+  idle_seconds: number;
+  presence: "available" | "on_break";
+  break_type: BreakType | null;
+  break_label: string;
+  break_started_at: string | null;
+  break_allowed_seconds: number | null;
+  idle_started_at: string | null;
+  breaks_used: BreakType[];
+};
+
 export type SessionProfile = {
   id: string;
   full_name: string;
@@ -19,6 +34,7 @@ export type ActiveLead = {
   customer_id: number;
   assignment_id: number;
   assigned_at: string;
+  submit_by?: string;
   product: string;
   enquiry: string | null;
   source: string | null;
@@ -40,7 +56,12 @@ export type AgentHome = {
     full_name: string;
     email: string;
     presence: "available" | "on_break";
+    break_type?: BreakType | null;
+    break_started_at?: string | null;
+    idle_started_at?: string | null;
   };
+  day_time?: DayTime;
+  submit_limit_seconds?: number;
   active_lead: ActiveLead | null;
   next_callback_at: string | null;
 };
@@ -78,12 +99,20 @@ export type PendingAgent = {
   created_at: string;
 };
 
+export type AgentLoginSession = {
+  id: number;
+  logged_in_at: string;
+  logged_out_at: string | null;
+};
+
 export type AdminAgentRow = {
   id: string;
   full_name: string;
   email: string;
   is_active: boolean;
-  activity: "Available" | "Break";
+  activity: string;
+  day_time?: DayTime;
+  login_sessions?: AgentLoginSession[];
   metrics: DayMetrics;
 };
 
@@ -115,6 +144,7 @@ export type AdminCallbackRow = {
   agent_name: string;
   callback_at: string;
   reason: string | null;
+  kind?: "callback" | "retry";
   status: "Pending" | "Completed" | "Overdue";
 };
 
@@ -134,6 +164,7 @@ export type AgentCallbackRow = {
   first_called: string | null;
   reason: string | null;
   callback_at: string;
+  kind?: "callback" | "retry";
 };
 
 export type LeaderboardRow = {

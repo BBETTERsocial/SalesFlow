@@ -9,6 +9,39 @@ export function formatIst(value: string | null | undefined) {
   }).format(new Date(value));
 }
 
+export function formatIstTime(value: string | null | undefined) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+export function formatDuration(totalSeconds: number | null | undefined) {
+  const seconds = Math.max(0, Math.floor(Number(totalSeconds ?? 0)));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
+  return `${minutes}m ${String(rest).padStart(2, "0")}s`;
+}
+
+export function formatClock(totalSeconds: number) {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  if (hours > 0) {
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+  }
+  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+}
+
+export function istToday() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
 export function formatInr(value: number | string | null | undefined) {
   const amount = Number(value ?? 0);
   return new Intl.NumberFormat("en-IN", {
@@ -41,6 +74,8 @@ export function statusLabel(status: string) {
     unreachable: "Unreachable",
     closed_other: "Other",
     admin_review: "Admin Review",
+    missed: "Missed",
+    MISSED: "Missed",
     invalid_phone: "Invalid Phone",
     do_not_contact: "Do Not Contact",
     ORDERED: "Ordered",

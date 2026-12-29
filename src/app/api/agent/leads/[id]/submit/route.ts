@@ -14,6 +14,7 @@ export async function POST(
     outcome?: string;
     remark?: string;
     callback_at?: string | null;
+    order_ref?: string | null;
     idempotency_key?: string;
   };
 
@@ -29,6 +30,7 @@ export async function POST(
     p_remark: body.remark ?? "",
     p_idempotency_key: body.idempotency_key ?? crypto.randomUUID(),
     p_callback_at: body.callback_at ?? null,
+    p_order_ref: body.order_ref ?? null,
   });
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json(data);

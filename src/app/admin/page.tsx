@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AdminDesk } from "@/components/admin-desk";
 import { Heartbeat } from "@/components/heartbeat";
 import { requireProfile } from "@/lib/auth";
+import type { AgentAnalyticsData } from "@/components/agent-analytics";
 import type { AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow } from "@/lib/types";
 
 const tabs = ["db", "agents", "leads", "callbacks"] as const;
@@ -38,7 +39,7 @@ export default async function AdminPage({
   const callbackDate = params.date ?? "";
   const page = Math.max(1, Number(params.page ?? "1") || 1);
 
-  const [dashboardResult, agentsResult, leadsResult, callbacksResult] = await Promise.all([
+  const [dashboardResult, agentsResult, leadsResult, callbacksResult, analyticsResult] = await Promise.all([
     supabase.rpc("get_admin_dashboard"),
     supabase.rpc("get_admin_agents", { p_page: page, p_limit: 20 }),
     supabase.rpc("get_admin_leads", { p_assigned: assigned }),
@@ -46,6 +47,7 @@ export default async function AdminPage({
       p_scope: callbackScope,
       p_date: callbackDate || null,
     }),
+    supabase.rpc("get_admin_analytics"),
   ]);
 
   if (dashboardResult.error || !dashboardResult.data) {
@@ -67,6 +69,7 @@ export default async function AdminPage({
         agents={(agentsResult.data as AdminAgentsResponse) ?? { pending: [], total: 0, rows: [] }}
         leads={(leadsResult.data as AdminLeadRow[]) ?? []}
         callbacks={(callbacksResult.data as AdminCallbackRow[]) ?? []}
+        analytics={analyticsResult.error ? null : (analyticsResult.data as AgentAnalyticsData | null)}
         assigned={assigned}
         callbackScope={callbackScope}
         callbackDate={callbackDate}

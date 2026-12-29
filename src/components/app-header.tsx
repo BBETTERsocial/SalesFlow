@@ -18,6 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { recordAgentLogout } from "@/lib/agent-session";
 import { GuideButton } from "@/components/guide-button";
 import { LeaderboardButton } from "@/components/leaderboard-button";
 import { Button, cx, initials } from "@/components/ui/primitives";
@@ -101,6 +102,7 @@ export function Sidebar({
 
   async function signOut() {
     const supabase = createClient();
+    await recordAgentLogout(supabase);
     await supabase.auth.signOut();
     window.location.assign("/login");
   }

@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { recordAgentLogin, recordAgentLogout } from "@/lib/agent-session";
 import { PasswordInput } from "@/components/ui/password-input";
 
 export function LoginForm({ disabled }: { disabled?: boolean }) {
@@ -34,12 +35,14 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
       return;
     }
     if (profile && profile.is_active === false) {
+      await recordAgentLogout(supabase);
       await supabase.auth.signOut();
       setError("This account is disabled. Contact Admin.");
       setPending(false);
       return;
     }
 
+    await recordAgentLogin(supabase);
     window.location.assign("/");
   }
 

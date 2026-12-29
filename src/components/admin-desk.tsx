@@ -1,15 +1,17 @@
 "use client";
 
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
+import { AgentAnalytics, type AgentAnalyticsData } from "@/components/agent-analytics";
 import { DeskShell } from "@/components/app-header";
 import { DataTable } from "@/components/ui/data-table";
 import { Button, CardHeader, Dropdown, EmptyState, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, Toggle, initials } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { CurrentDate } from "@/components/ui/current-date";
-import { formatIst, statusLabel } from "@/lib/format";
+import { breakLabel } from "@/lib/breaks";
+import { formatDuration, formatIst, formatIstTime, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
-import type { AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow } from "@/lib/types";
+import type { AdminAgentRow, AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow, AgentLoginSession } from "@/lib/types";
 
 const adminTabs = [
   { id: "db", label: "Dashboard" },
@@ -26,6 +28,7 @@ export function AdminDesk({
   agents,
   leads,
   callbacks,
+  analytics,
   assigned,
   callbackScope,
   callbackDate,
@@ -37,11 +40,13 @@ export function AdminDesk({
   agents: AdminAgentsResponse;
   leads: AdminLeadRow[];
   callbacks: AdminCallbackRow[];
+  analytics: AgentAnalyticsData | null;
   assigned: boolean;
   callbackScope: string;
   callbackDate: string;
   page: number;
 }) {
+  const [analyticsData, setAnalyticsData] = useState(analytics);
   const supabase = useMemo(() => createClient(), []);
   const { tab, changeTab } = useDeskTab(initialTab, adminTabIds, "/admin");
   const [dashboardData, setDashboardData] = useState(dashboard);
@@ -51,6 +56,9 @@ export function AdminDesk({
   const [agentState, setAgentState] = useState(agents);
   const [leadRows, setLeadRows] = useState(leads);
   const [callbackRows, setCallbackRows] = useState(callbacks);
+  const [todayFollowUps, setTodayFollowUps] = useState<AdminCallbackRow[]>(
+    callbackScope === "today" && !callbackDate ? callbacks : [],
+  );
   const [assignedOnly, setAssignedOnly] = useState(assigned);
   const [scope, setScope] = useState(callbackScope);
   const [date, setDate] = useState(callbackDate);
@@ -59,6 +67,28 @@ export function AdminDesk({
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [leadDetail, setLeadDetail] = useState<AdminLeadRow | null>(null);
+
+  useEffect(() => {
+    if (callbackScope === "today" && !callbackDate) return;
+    let cancelled = false;
+    void supabase.rpc("get_admin_callbacks", { p_scope: "today", p_date: null }).then(({ data, error: callbacksError }) => {
+      if (cancelled || callbacksError) return;
+      setTodayFollowUps((data as AdminCallbackRow[]) ?? []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [callbackDate, callbackScope, supabase]);
+
+  useEffect(() => {
+    if (tab !== "db" && tab !== "agents") return;
+    const timer = window.setInterval(() => {
+      void refreshAgents();
+    }, 15000);
+    return () => window.clearInterval(timer);
+    // Keep today's clocks and current break names current on the admin desk.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, agentPage]);
 
   async function refreshAgents(nextPage = agentPage) {
     dataVersion.current.agents++;
@@ -140,7 +170,9 @@ export function AdminDesk({
       return;
     }
     dataVersion.current.callbacks++;
-    setCallbackRows((data as AdminCallbackRow[]) ?? []);
+    const rows = (data as AdminCallbackRow[]) ?? [];
+    setCallbackRows(rows);
+    if (nextScope === "today" && !nextDate) setTodayFollowUps(rows);
   }
 
   async function refreshDashboard() {
@@ -150,11 +182,12 @@ export function AdminDesk({
     setError("");
     const versions = { ...dataVersion.current };
     try {
-      const [dashboardResult, agentsResult, leadsResult, callbacksResult] = await Promise.all([
+      const [dashboardResult, agentsResult, leadsResult, callbacksResult, todayCallbacksResult] = await Promise.all([
         supabase.rpc("get_admin_dashboard"),
         supabase.rpc("get_admin_agents", { p_page: agentPage, p_limit: 20 }),
         supabase.rpc("get_admin_leads", { p_assigned: assignedOnly }),
         supabase.rpc("get_admin_callbacks", { p_scope: scope, p_date: date || null }),
+        supabase.rpc("get_admin_callbacks", { p_scope: "today", p_date: null }),
       ]);
       const errors: string[] = [];
       if (dashboardResult.error || !dashboardResult.data) {
@@ -177,6 +210,8 @@ export function AdminDesk({
         if (callbacksResult.error) errors.push(callbacksResult.error.message);
         else setCallbackRows((callbacksResult.data as AdminCallbackRow[]) ?? []);
       }
+      if (todayCallbacksResult.error) errors.push(todayCallbacksResult.error.message);
+      else setTodayFollowUps((todayCallbacksResult.data as AdminCallbackRow[]) ?? []);
       if (errors.length > 0) {
         setError(errors.join(" "));
       } else {
@@ -244,7 +279,7 @@ export function AdminDesk({
             rowKey={(row) => row.id}
             searchText={(row) => [row.full_name, row.email]}
             searchPlaceholder="Search agents"
-            filters={[{ id: "activity", label: "Activities", value: (row) => row.is_active ? row.activity : "Disabled" }]}
+            filters={[{ id: "activity", label: "Activities", value: (row) => agentActivityLabel(row) }]}
             emptyTitle="No approved agents"
             serverPagination
             footer={
@@ -269,7 +304,13 @@ export function AdminDesk({
                   </div>
                 ),
               },
-              { id: "activity", header: "Activity", sortValue: (row) => row.is_active ? row.activity : "Disabled", cell: (row) => <StatusBadge label={row.is_active ? row.activity : "Disabled"} /> },
+              { id: "activity", header: "Activity", sortValue: (row) => agentActivityLabel(row), cell: (row) => <StatusBadge label={agentActivityLabel(row)} /> },
+              { id: "login-sessions", header: "Login / Logout", sortValue: (row) => row.login_sessions?.[0]?.logged_in_at ?? "", cell: (row) => <LoginSessions sessions={row.login_sessions} /> },
+              { id: "current-break", header: "Current Break", sortValue: (row) => currentBreakLabel(row), cell: (row) => <span className="whitespace-nowrap">{currentBreakLabel(row)}</span> },
+              { id: "breaks-today", header: "Breaks Today", sortValue: (row) => breaksTaken(row), cell: (row) => <span className="whitespace-nowrap">{breaksTaken(row)}</span> },
+              { id: "available", header: "Available", align: "right", sortValue: (row) => row.day_time?.available_seconds ?? 0, cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatDuration(row.day_time?.available_seconds)}</span> },
+              { id: "break", header: "Break Time", align: "right", sortValue: (row) => row.day_time?.break_seconds ?? 0, cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatDuration(row.day_time?.break_seconds)}</span> },
+              { id: "idle", header: "Idle", align: "right", sortValue: (row) => row.day_time?.idle_seconds ?? 0, cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatDuration(row.day_time?.idle_seconds)}</span> },
               { id: "today", header: "Today Leads", align: "right", sortValue: (row) => row.metrics.handled_leads, cell: (row) => row.metrics.handled_leads },
               { id: "assigned", header: "Assigned Leads", hint: "New | Call Back", align: "right", cell: (row) => <span className="whitespace-nowrap">{row.metrics.unique_leads} | {row.metrics.callback_leads}</span> },
               { id: "orders", header: "Orders", hint: "New | Call Back", align: "right", sortValue: (row) => row.metrics.orders, cell: (row) => <span className="whitespace-nowrap">{row.metrics.unique_orders} | {row.metrics.callback_orders}</span> },
@@ -381,7 +422,7 @@ export function AdminDesk({
     if (tab === "callbacks") {
       return (
         <>
-          <PageHeader title="Call Backs" description="Monitor scheduled follow-ups across your team. All times are in IST." />
+          <PageHeader title="Call Backs" description="Monitor scheduled Call Backs and Not Answered retries across your team. All times are in IST." />
           <DataTable
             rows={callbackRows}
             rowKey={(row, index) => `${row.lead_id}-${row.callback_at}-${index}`}
@@ -397,17 +438,19 @@ export function AdminDesk({
                 <Button type="submit">Apply date</Button>
               </form>
             }
-            searchText={(row) => [row.name, row.phone, row.agent_name, row.reason]}
+            searchText={(row) => [row.name, row.phone, row.agent_name, row.reason, row.kind === "retry" ? "Not Answered" : "Call Back"]}
             searchPlaceholder="Search call backs"
             filters={[
               { id: "status", label: "Statuses", value: (row) => row.status },
+              { id: "kind", label: "Types", value: (row) => row.kind === "retry" ? "Not Answered" : "Call Back" },
               { id: "agent", label: "Agents", value: (row) => row.agent_name },
             ]}
             emptyTitle="No call backs"
-            emptyDescription="There are no scheduled call backs for the selected period."
+            emptyDescription="There are no scheduled Call Backs or Not Answered retries for the selected period."
             columns={[
               { id: "name", header: "Lead Name", sortValue: (row) => row.name || "Customer", cell: (row) => <span className="font-medium text-ink">{row.name || "Customer"}</span> },
               { id: "phone", header: "Phone Number", cell: (row) => <span className="whitespace-nowrap">{row.phone}</span> },
+              { id: "kind", header: "Type", sortValue: (row) => row.kind === "retry" ? "Not Answered" : "Call Back", cell: (row) => <StatusBadge label={row.kind === "retry" ? "Not Answered" : "Call Back"} /> },
               { id: "agent", header: "Assigned Agent", sortValue: (row) => row.agent_name, cell: (row) => row.agent_name },
               { id: "when", header: "When to Call", sortValue: (row) => row.callback_at, cell: (row) => <span className="whitespace-nowrap">{formatIst(row.callback_at)}</span> },
               { id: "reason", header: "Reason / Remark", cell: (row) => row.reason || "—" },
@@ -419,11 +462,13 @@ export function AdminDesk({
     }
 
     const team = agentState.rows;
-    const available = team.filter((agent) => agent.is_active && agent.activity === "Available").length;
-    const onBreak = team.filter((agent) => agent.is_active && agent.activity === "Break").length;
+    const todayCallBacks = todayFollowUps.filter((row) => row.kind !== "retry").length;
+    const todayNotAnswered = todayFollowUps.filter((row) => row.kind === "retry").length;
+    const available = team.filter((agent) => agent.is_active && !agentOnBreak(agent) && agent.activity !== "Idle").length;
+    const onBreak = team.filter((agent) => agentOnBreak(agent)).length;
+    const idle = team.filter((agent) => agent.is_active && !agentOnBreak(agent) && agent.activity === "Idle").length;
     const disabled = team.filter((agent) => !agent.is_active).length;
     const teamScope = agentState.total > team.length ? `Agents on page ${agentPage}` : "All approved agents";
-    const callbackPeriod = scope === "today" ? "Today" : date ? date : "Past";
     const totalTeamCalls = team.reduce((sum, agent) => sum + agent.metrics.total_calls, 0);
     const totalTeamAnswered = team.reduce((sum, agent) => sum + agent.metrics.answered_calls, 0);
 
@@ -458,8 +503,38 @@ export function AdminDesk({
           <StatCard icon={TrendingUp} label="Conversion Rate" value={dashboardData.conversion == null ? "—" : `${dashboardData.conversion}%`} hint="Orders / handled leads" />
           <StatCard icon={Users} label="Total Leads" value={dashboardData.total_leads} hint={`New ${dashboardData.unique_leads} · Call Back ${dashboardData.callback_leads}`} />
           <StatCard icon={Phone} label="New Lead Calls" value={dashboardData.unique_calls} hint="Calls to new leads" />
-          <StatCard icon={CalendarClock} label="Call Backs" value={dashboardData.todays_callbacks + dashboardData.past_callbacks_done} hint={`Today ${dashboardData.todays_callbacks} · Past done ${dashboardData.past_callbacks_done}`} />
+          <StatCard icon={CalendarClock} label="Call Backs" value={todayFollowUps.length} hint={`Call Back ${todayCallBacks} · Not Answered ${todayNotAnswered}`} />
         </div>
+
+        <section className="card">
+          <CardHeader
+            title="Login and logout today"
+            description="Each sign-in and sign-out is listed. A second login the same day appears as another time."
+            actions={<Button variant="ghost" size="sm" onClick={() => changeTab("agents")}>View agents <ArrowRight className="h-3.5 w-3.5" /></Button>}
+          />
+          {team.length === 0 ? (
+            <EmptyState title="No approved agents" icon={Users} />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Agent</th>
+                    <th scope="col">Login / Logout</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {team.map((agent) => (
+                    <tr key={agent.id}>
+                      <td className="!font-medium !text-ink">{agent.full_name}</td>
+                      <td><LoginSessions sessions={agent.login_sessions} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
           <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
@@ -514,15 +589,15 @@ export function AdminDesk({
           <section className="card">
             <CardHeader
               title="Follow-up monitoring"
-              description={`${callbackPeriod} · ${callbackRows.length} ${callbackRows.length === 1 ? "call back" : "call backs"}`}
+              description={`Today · ${todayFollowUps.length} ${todayFollowUps.length === 1 ? "follow-up" : "follow-ups"}`}
               actions={<Button variant="ghost" size="sm" onClick={() => changeTab("callbacks")}>View call backs <ArrowRight className="h-3.5 w-3.5" /></Button>}
             />
-            {callbackRows.length === 0 ? (
+            {todayFollowUps.length === 0 ? (
               <div className="flex items-center gap-3 px-4 py-6">
                 <CalendarClock className="h-5 w-5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
                 <div>
                   <p className="text-sm font-medium">No call backs</p>
-                  <p className="mt-0.5 text-[13px] text-muted">There are no scheduled call backs for the selected period.</p>
+                  <p className="mt-0.5 text-[13px] text-muted">There are no scheduled Call Backs or Not Answered retries for today.</p>
                 </div>
               </div>
             ) : (
@@ -531,15 +606,17 @@ export function AdminDesk({
                   <thead>
                     <tr>
                       <th scope="col">Lead Name</th>
+                      <th scope="col">Type</th>
                       <th scope="col">Assigned Agent</th>
                       <th scope="col">When to Call</th>
                       <th scope="col">Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {callbackRows.slice(0, 5).map((row, index) => (
+                    {todayFollowUps.slice(0, 5).map((row, index) => (
                       <tr key={`${row.lead_id}-${row.callback_at}-${index}`}>
                         <td className="!font-medium !text-ink">{row.name || "Customer"}</td>
+                        <td><StatusBadge label={row.kind === "retry" ? "Not Answered" : "Call Back"} /></td>
                         <td>{row.agent_name}</td>
                         <td className="whitespace-nowrap">{formatIst(row.callback_at)}</td>
                         <td><StatusBadge label={row.status} /></td>
@@ -580,10 +657,11 @@ export function AdminDesk({
           </section>
           <section className="card">
             <CardHeader title="Agent activity" description={agentState.total > team.length ? teamScope : undefined} />
-            <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
+            <div className="grid grid-cols-4 divide-x divide-line border-b border-line">
               {[
                 ["Available", available],
                 ["On break", onBreak],
+                ["Idle", idle],
                 ["Disabled", disabled],
               ].map(([label, value]) => (
                 <div key={label} className="px-4 py-3">
@@ -596,7 +674,7 @@ export function AdminDesk({
               {team.map((agent) => (
                 <li key={agent.id} className="flex items-center justify-between gap-3 px-4 py-2">
                   <span className="truncate text-[13px] font-medium">{agent.full_name}</span>
-                  <StatusBadge label={agent.is_active ? agent.activity : "Disabled"} />
+                  <StatusBadge label={agentActivityLabel(agent)} />
                 </li>
               ))}
               {team.length === 0 ? <li className="px-5 py-4 text-[13px] text-muted">No approved agents.</li> : null}
@@ -604,6 +682,13 @@ export function AdminDesk({
           </section>
           </div>
         </div>
+
+        <AgentAnalytics
+          data={analyticsData}
+          onData={setAnalyticsData}
+          rpcName="get_admin_analytics"
+          description="Team calling activity and results"
+        />
     </>
     );
   }
@@ -632,4 +717,36 @@ export function AdminDesk({
 function callbackDetails(row: AdminLeadRow) {
   if (!row.callback_at && (!row.callback_status || row.callback_status === "NONE")) return "—";
   return `${row.callback_status}${row.callback_at ? ` · ${formatIst(row.callback_at)}` : ""}`;
+}
+
+function agentOnBreak(agent: AdminAgentRow) {
+  return Boolean(agent.is_active && agent.day_time?.presence === "on_break");
+}
+
+function agentActivityLabel(agent: AdminAgentRow) {
+  if (!agent.is_active) return "Disabled";
+  if (agentOnBreak(agent)) return agent.day_time?.break_label || breakLabel(agent.day_time?.break_type) || agent.activity;
+  return agent.activity || "Available";
+}
+
+function currentBreakLabel(agent: AdminAgentRow) {
+  return agentOnBreak(agent) ? agent.day_time?.break_label || breakLabel(agent.day_time?.break_type) : "—";
+}
+
+function breaksTaken(agent: AdminAgentRow) {
+  const used = agent.day_time?.breaks_used ?? [];
+  return used.length > 0 ? used.map((item) => breakLabel(item)).join(", ") : "—";
+}
+
+function LoginSessions({ sessions }: { sessions?: AgentLoginSession[] }) {
+  if (!sessions || sessions.length === 0) return <span>—</span>;
+  return (
+    <div className="flex flex-col gap-1">
+      {sessions.map((session) => (
+        <span key={session.id} className="whitespace-nowrap tabular-nums">
+          {formatIstTime(session.logged_in_at)} – {session.logged_out_at ? formatIstTime(session.logged_out_at) : "Still logged in"}
+        </span>
+      ))}
+    </div>
+  );
 }

@@ -31,6 +31,7 @@ export async function requireProfile() {
   }
 
   if (!profile.is_active) {
+    await supabase.rpc("record_agent_logout");
     await supabase.auth.signOut();
     redirect("/login?disabled=1");
   }

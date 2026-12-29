@@ -149,9 +149,9 @@ export function StatusBadge({ label }: { label: string | null | undefined }) {
     style = "bg-green-50 text-ok";
   } else if (["new", "in progress"].includes(value)) {
     style = "bg-indigo-50 text-brand-dark";
-  } else if (["call back", "pending", "break", "admin review"].includes(value)) {
+  } else if (["call back", "pending", "break", "admin review", "idle", "break 1", "break 2", "lunch break", "follow up and ndr", "meeting break"].includes(value)) {
     style = "bg-amber-50 text-warn";
-  } else if (["overdue", "unreachable", "invalid phone", "do not contact", "disabled"].includes(value)) {
+  } else if (["overdue", "unreachable", "invalid phone", "do not contact", "disabled", "missed"].includes(value)) {
     style = "bg-red-50 text-danger";
   } else if (value === "not answered") {
     style = "bg-blue-50 text-info";

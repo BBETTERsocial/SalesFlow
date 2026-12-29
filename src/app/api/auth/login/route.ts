@@ -21,8 +21,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Waiting for Admin approval." }, { status: 403 });
   }
   if (!profile.is_active) {
+    await supabase.rpc("record_agent_logout");
     await supabase.auth.signOut();
     return NextResponse.json({ error: "Account is inactive." }, { status: 403 });
+  }
+
+  if (profile.role === "agent") {
+    await supabase.rpc("record_agent_login");
   }
 
   return NextResponse.json({ ok: true, role: profile.role });

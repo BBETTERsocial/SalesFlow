@@ -1,10 +1,12 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { recordAgentLogout } from "@/lib/agent-session";
 
 export function SignOutButton() {
   async function signOut() {
     const supabase = createClient();
+    await recordAgentLogout(supabase);
     await supabase.auth.signOut();
     window.location.assign("/login");
   }

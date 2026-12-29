@@ -31,6 +31,7 @@ export default async function AgentPage({
 }) {
   const { supabase, profile } = await requireProfile();
   if (profile.role !== "agent") redirect("/admin");
+  await supabase.rpc("record_agent_login");
 
   const params = await searchParams;
   const tab = tabs.includes(params.tab as (typeof tabs)[number]) ? params.tab! : "db";

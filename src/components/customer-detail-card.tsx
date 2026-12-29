@@ -153,21 +153,25 @@ export function DispositionForm({
   outcome,
   remark,
   callbackAt,
+  orderRef,
   pending,
   error,
   onOutcome,
   onRemark,
   onCallbackAt,
+  onOrderRef,
   onSubmit,
 }: {
   outcome: OutcomeId | "";
   remark: string;
   callbackAt: string;
+  orderRef: string;
   pending: boolean;
   error: string;
   onOutcome: (value: OutcomeId) => void;
   onRemark: (value: string) => void;
   onCallbackAt: (value: string) => void;
+  onOrderRef: (value: string) => void;
   onSubmit: (event: FormEvent) => void;
 }) {
   return (
@@ -212,6 +216,19 @@ export function DispositionForm({
           <label className="field-label">
             Date & Time (IST)
             <Input type="datetime-local" value={callbackAt} onChange={(event) => onCallbackAt(event.target.value)} required />
+          </label>
+        ) : null}
+
+        {outcome === "order_confirmed" ? (
+          <label className="field-label">
+            Order ID
+            <Input
+              value={orderRef}
+              onChange={(event) => onOrderRef(event.target.value)}
+              required
+              autoComplete="off"
+              placeholder="Enter the order ID"
+            />
           </label>
         ) : null}
 
