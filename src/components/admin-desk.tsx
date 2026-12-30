@@ -100,10 +100,25 @@ export function AdminDesk({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, agentPage]);
 
+  async function requireSession() {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) return true;
+    window.location.assign("/login");
+    return false;
+  }
+
+  function sessionLost(message?: string) {
+    if (!message || !/permission denied|jwt expired|invalid jwt|not signed in/i.test(message)) return false;
+    window.location.assign("/login");
+    return true;
+  }
+
   async function refreshAgents(nextPage = agentPage) {
+    if (!(await requireSession())) return;
     dataVersion.current.agents++;
     const { data, error: agentsError } = await supabase.rpc("get_admin_agents", { p_page: nextPage, p_limit: 20 });
     if (agentsError || !data) {
+      if (sessionLost(agentsError?.message)) return;
       setError(agentsError?.message ?? "Could not refresh agents.");
       return;
     }
@@ -197,6 +212,7 @@ export function AdminDesk({
 
   async function refreshDashboard() {
     if (refreshLock.current) return;
+    if (!(await requireSession())) return;
     refreshLock.current = true;
     setRefreshing(true);
     setError("");
@@ -213,12 +229,14 @@ export function AdminDesk({
       ]);
       const errors: string[] = [];
       if (dashboardResult.error || !dashboardResult.data) {
+        if (sessionLost(dashboardResult.error?.message)) return;
         errors.push(dashboardResult.error?.message ?? "Could not refresh dashboard.");
       } else {
         setDashboardData(dashboardResult.data as AdminDashboard);
       }
       if (versions.agents === dataVersion.current.agents) {
         if (agentsResult.error || !agentsResult.data) {
+          if (sessionLost(agentsResult.error?.message)) return;
           errors.push(agentsResult.error?.message ?? "Could not refresh agents.");
         } else {
           setAgentState(agentsResult.data as AdminAgentsResponse);

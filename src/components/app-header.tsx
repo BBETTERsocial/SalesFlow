@@ -103,7 +103,7 @@ export function Sidebar({
   async function signOut() {
     const supabase = createClient();
     await recordAgentLogout(supabase);
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     window.location.assign("/login");
   }
 

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   }
   if (!profile.is_active) {
     await supabase.rpc("record_agent_logout");
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return NextResponse.json({ error: "Account is inactive." }, { status: 403 });
   }
 

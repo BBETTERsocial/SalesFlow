@@ -36,7 +36,7 @@ export function LoginForm({ disabled }: { disabled?: boolean }) {
     }
     if (profile && profile.is_active === false) {
       await recordAgentLogout(supabase);
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
       setError("This account is disabled. Contact Admin.");
       setPending(false);
       return;
