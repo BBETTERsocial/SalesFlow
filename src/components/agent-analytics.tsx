@@ -72,11 +72,13 @@ export function AgentAnalytics({
   onData,
   rpcName = "get_agent_analytics",
   description = "Your calling activity and results",
+  showProducts = true,
 }: {
   data: AgentAnalyticsData | null;
   onData: (data: AgentAnalyticsData) => void;
   rpcName?: "get_agent_analytics" | "get_admin_analytics";
   description?: string;
+  showProducts?: boolean;
 }) {
   const [range, setRange] = useState<RangeId>("7");
   const [customFrom, setCustomFrom] = useState(shiftIstDate(-6));
@@ -361,6 +363,7 @@ export function AgentAnalytics({
         </div>
       </div>
 
+      {showProducts ? (
       <div className="card">
         <div className="card-header">
           <h3 className="section-title">Product performance</h3>
@@ -383,6 +386,7 @@ export function AgentAnalytics({
         )}
         </div>
       </div>
+      ) : null}
     </section>
   );
 }

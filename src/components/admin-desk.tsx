@@ -1,17 +1,17 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
+import { CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
 import { AgentAnalytics, type AgentAnalyticsData } from "@/components/agent-analytics";
 import { DeskShell } from "@/components/app-header";
 import { DataTable } from "@/components/ui/data-table";
-import { Button, CardHeader, Dropdown, EmptyState, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, Toggle, initials } from "@/components/ui/primitives";
+import { Button, CardHeader, Dropdown, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, Toggle, initials } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { CurrentDate } from "@/components/ui/current-date";
 import { breakLabel } from "@/lib/breaks";
 import { formatDuration, formatIst, formatIstTime, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
-import type { AdminAgentRow, AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow, AgentLoginSession } from "@/lib/types";
+import type { AdminAgentRow, AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow, AdminLeadsResponse, AgentLoginSession } from "@/lib/types";
 
 const adminTabs = [
   { id: "db", label: "Dashboard" },
@@ -38,7 +38,7 @@ export function AdminDesk({
   name: string;
   dashboard: AdminDashboard;
   agents: AdminAgentsResponse;
-  leads: AdminLeadRow[];
+  leads: AdminLeadsResponse;
   callbacks: AdminCallbackRow[];
   analytics: AgentAnalyticsData | null;
   assigned: boolean;
@@ -54,7 +54,9 @@ export function AdminDesk({
   const dataVersion = useRef({ agents: 0, leads: 0, callbacks: 0 });
   const refreshLock = useRef(false);
   const [agentState, setAgentState] = useState(agents);
-  const [leadRows, setLeadRows] = useState(leads);
+  const [leadState, setLeadState] = useState(leads);
+  const [leadPage, setLeadPage] = useState(leads.page || 1);
+  const [leadQuery, setLeadQuery] = useState("");
   const [callbackRows, setCallbackRows] = useState(callbacks);
   const [todayFollowUps, setTodayFollowUps] = useState<AdminCallbackRow[]>(
     callbackScope === "today" && !callbackDate ? callbacks : [],
@@ -79,6 +81,14 @@ export function AdminDesk({
       cancelled = true;
     };
   }, [callbackDate, callbackScope, supabase]);
+
+  useEffect(() => {
+    if (tab !== "leads") return;
+    if (leadState.total > 0 || leadState.rows.length > 0) return;
+    void loadLeads(1, assignedOnly, "");
+    // Load the first lead page when the Leads tab opens from the dashboard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   useEffect(() => {
     if (tab !== "db" && tab !== "agents") return;
@@ -144,17 +154,27 @@ export function AdminDesk({
     await refreshAgents();
   }
 
-  async function toggleAssigned() {
+  async function loadLeads(nextPage = leadPage, nextAssigned = assignedOnly, nextQuery = leadQuery) {
     dataVersion.current.leads++;
-    const next = !assignedOnly;
-    setAssignedOnly(next);
-    const { data, error: leadsError } = await supabase.rpc("get_admin_leads", { p_assigned: next });
-    if (leadsError) {
-      setError(leadsError.message);
+    const { data, error: leadsError } = await supabase.rpc("get_admin_leads", {
+      p_assigned: nextAssigned,
+      p_page: nextPage,
+      p_limit: 20,
+      p_query: nextQuery || null,
+    });
+    if (leadsError || !data) {
+      setError(leadsError?.message ?? "Could not load leads.");
       return;
     }
     dataVersion.current.leads++;
-    setLeadRows((data as AdminLeadRow[]) ?? []);
+    setAssignedOnly(nextAssigned);
+    setLeadPage(nextPage);
+    setLeadQuery(nextQuery);
+    setLeadState(data as AdminLeadsResponse);
+  }
+
+  async function toggleAssigned() {
+    await loadLeads(1, !assignedOnly, leadQuery);
   }
 
   async function loadCallbacks(nextScope: string, nextDate: string) {
@@ -185,7 +205,9 @@ export function AdminDesk({
       const [dashboardResult, agentsResult, leadsResult, callbacksResult, todayCallbacksResult] = await Promise.all([
         supabase.rpc("get_admin_dashboard"),
         supabase.rpc("get_admin_agents", { p_page: agentPage, p_limit: 20 }),
-        supabase.rpc("get_admin_leads", { p_assigned: assignedOnly }),
+        tab === "leads"
+          ? supabase.rpc("get_admin_leads", { p_assigned: assignedOnly, p_page: leadPage, p_limit: 20, p_query: leadQuery || null })
+          : Promise.resolve({ data: leadState, error: null }),
         supabase.rpc("get_admin_callbacks", { p_scope: scope, p_date: date || null }),
         supabase.rpc("get_admin_callbacks", { p_scope: "today", p_date: null }),
       ]);
@@ -204,7 +226,7 @@ export function AdminDesk({
       }
       if (versions.leads === dataVersion.current.leads) {
         if (leadsResult.error) errors.push(leadsResult.error.message);
-        else setLeadRows((leadsResult.data as AdminLeadRow[]) ?? []);
+        else setLeadState(leadsResult.data as AdminLeadsResponse);
       }
       if (versions.callbacks === dataVersion.current.callbacks) {
         if (callbacksResult.error) errors.push(callbacksResult.error.message);
@@ -338,31 +360,51 @@ export function AdminDesk({
         <>
           <PageHeader title="Leads" description="Track customer enquiries, assignments, and call progress. All times are in IST." />
           <DataTable
-            key={String(assignedOnly)}
+            key={`${assignedOnly}-${leadPage}-${leadQuery}`}
             compact
-            rows={leadRows}
+            rows={leadState.rows}
             rowKey={(row) => row.lead_id}
+            serverPagination
             toolbar={
-              <Segmented
-                label="Lead assignment"
-                value={assignedOnly ? "assigned" : "unassigned"}
-                options={[
-                  { value: "assigned", label: "Assigned" },
-                  { value: "unassigned", label: "Not Assigned" },
-                ]}
-                onChange={(value) => {
-                  if ((value === "assigned") !== assignedOnly) void toggleAssigned();
-                }}
-              />
+              <>
+                <Segmented
+                  label="Lead assignment"
+                  value={assignedOnly ? "assigned" : "unassigned"}
+                  options={[
+                    { value: "assigned", label: "Assigned" },
+                    { value: "unassigned", label: "Not Assigned" },
+                  ]}
+                  onChange={(value) => {
+                    if ((value === "assigned") !== assignedOnly) void toggleAssigned();
+                  }}
+                />
+                <Input
+                  value={leadQuery}
+                  placeholder="Search name, phone, or lead ID"
+                  aria-label="Search leads"
+                  onChange={(event) => setLeadQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void loadLeads(1, assignedOnly, leadQuery);
+                  }}
+                />
+                <Button size="sm" onClick={() => void loadLeads(1, assignedOnly, leadQuery)}>Search</Button>
+              </>
             }
-            searchText={(row) => [row.name, row.phone, row.product, row.assigned_to, row.reason]}
-            searchPlaceholder="Search leads"
             filters={[
               { id: "status", label: "Statuses", value: (row) => statusLabel(row.status) },
               { id: "product", label: "Products", value: (row) => row.product || "" },
             ]}
             emptyTitle={assignedOnly ? "No assigned leads" : "No unassigned leads"}
             emptyDescription="Leads in this category will appear here."
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-muted">
+                <p>Page {leadPage} · {leadState.total} leads</p>
+                <div className="flex gap-2">
+                  {leadPage > 1 ? <Button size="sm" onClick={() => void loadLeads(leadPage - 1)}>Previous</Button> : null}
+                  {leadPage * 20 < leadState.total ? <Button size="sm" onClick={() => void loadLeads(leadPage + 1)}>Next</Button> : null}
+                </div>
+              </div>
+            }
             columns={[
               {
                 id: "name", header: "Customer", sortValue: (row) => row.name || "Customer",
@@ -461,16 +503,8 @@ export function AdminDesk({
       );
     }
 
-    const team = agentState.rows;
     const todayCallBacks = todayFollowUps.filter((row) => row.kind !== "retry").length;
     const todayNotAnswered = todayFollowUps.filter((row) => row.kind === "retry").length;
-    const available = team.filter((agent) => agent.is_active && !agentOnBreak(agent) && agent.activity !== "Idle").length;
-    const onBreak = team.filter((agent) => agentOnBreak(agent)).length;
-    const idle = team.filter((agent) => agent.is_active && !agentOnBreak(agent) && agent.activity === "Idle").length;
-    const disabled = team.filter((agent) => !agent.is_active).length;
-    const teamScope = agentState.total > team.length ? `Agents on page ${agentPage}` : "All approved agents";
-    const totalTeamCalls = team.reduce((sum, agent) => sum + agent.metrics.total_calls, 0);
-    const totalTeamAnswered = team.reduce((sum, agent) => sum + agent.metrics.answered_calls, 0);
 
     return (
       <>
@@ -506,188 +540,12 @@ export function AdminDesk({
           <StatCard icon={CalendarClock} label="Call Backs" value={todayFollowUps.length} hint={`Call Back ${todayCallBacks} · Not Answered ${todayNotAnswered}`} />
         </div>
 
-        <section className="card">
-          <CardHeader
-            title="Login and logout today"
-            description="Each sign-in and sign-out is listed. A second login the same day appears as another time."
-            actions={<Button variant="ghost" size="sm" onClick={() => changeTab("agents")}>View agents <ArrowRight className="h-3.5 w-3.5" /></Button>}
-          />
-          {team.length === 0 ? (
-            <EmptyState title="No approved agents" icon={Users} />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Agent</th>
-                    <th scope="col">Login / Logout</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {team.map((agent) => (
-                    <tr key={agent.id}>
-                      <td className="!font-medium !text-ink">{agent.full_name}</td>
-                      <td><LoginSessions sessions={agent.login_sessions} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
-          <section className="card">
-            <CardHeader
-              title="Agent performance"
-              description={agentState.total > team.length ? teamScope : "Today"}
-              actions={<Button variant="ghost" size="sm" onClick={() => changeTab("agents")}>View agents <ArrowRight className="h-3.5 w-3.5" /></Button>}
-            />
-            <div>
-              {team.length === 0 ? (
-                <EmptyState title="No approved agents" icon={Users} />
-              ) : (
-                <>
-                  <div className="overflow-x-auto">
-                    <table className="data-table performance-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Agent</th>
-                          <th scope="col" className="align-right">Calls</th>
-                          <th scope="col" className="align-right">Orders</th>
-                          <th scope="col" className="align-right">Conversion</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {team.map((agent) => {
-                          const calls = agent.metrics.total_calls;
-                          return (
-                            <tr key={agent.id}>
-                              <td>
-                                <div className="flex min-w-0 items-center gap-2">
-                                  <span className="avatar !h-6 !w-6 !rounded-full !text-[10px]">{initials(agent.full_name)}</span>
-                                  <span className="whitespace-nowrap font-medium text-ink">{agent.full_name}</span>
-                                </div>
-                              </td>
-                              <td className="align-right">{calls}</td>
-                              <td className="align-right !font-medium !text-ink">{agent.metrics.orders}</td>
-                              <td className="align-right">{agent.metrics.conversion == null ? "—" : `${agent.metrics.conversion}%`}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-4 py-3 text-xs text-muted">
-                    <span className="tabular-nums">{totalTeamAnswered} answered / {totalTeamCalls} total</span>
-                  </div>
-                </>
-              )}
-            </div>
-          </section>
-          <section className="card">
-            <CardHeader
-              title="Follow-up monitoring"
-              description={`Today · ${todayFollowUps.length} ${todayFollowUps.length === 1 ? "follow-up" : "follow-ups"}`}
-              actions={<Button variant="ghost" size="sm" onClick={() => changeTab("callbacks")}>View call backs <ArrowRight className="h-3.5 w-3.5" /></Button>}
-            />
-            {todayFollowUps.length === 0 ? (
-              <div className="flex items-center gap-3 px-4 py-6">
-                <CalendarClock className="h-5 w-5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-medium">No call backs</p>
-                  <p className="mt-0.5 text-[13px] text-muted">There are no scheduled Call Backs or Not Answered retries for today.</p>
-                </div>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Lead Name</th>
-                      <th scope="col">Type</th>
-                      <th scope="col">Assigned Agent</th>
-                      <th scope="col">When to Call</th>
-                      <th scope="col">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {todayFollowUps.slice(0, 5).map((row, index) => (
-                      <tr key={`${row.lead_id}-${row.callback_at}-${index}`}>
-                        <td className="!font-medium !text-ink">{row.name || "Customer"}</td>
-                        <td><StatusBadge label={row.kind === "retry" ? "Not Answered" : "Call Back"} /></td>
-                        <td>{row.agent_name}</td>
-                        <td className="whitespace-nowrap">{formatIst(row.callback_at)}</td>
-                        <td><StatusBadge label={row.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-          </div>
-          <div className="flex min-w-0 flex-col gap-4 [&>section:last-child]:flex-1">
-          <section className="card">
-            <CardHeader
-              title="Lead distribution"
-              actions={<Button variant="ghost" size="sm" onClick={() => changeTab("leads")}>View leads <ArrowRight className="h-3.5 w-3.5" /></Button>}
-            />
-            <div className="card-body">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="text-[13px] text-muted">Handled today</p>
-                <p className="text-xl font-semibold leading-7 tabular-nums">{dashboardData.total_leads}</p>
-              </div>
-              <dl className="mt-2 divide-y divide-line border-t border-line text-[13px]">
-                {[
-                  { label: "New leads", value: dashboardData.unique_leads },
-                  { label: "Call Back leads", value: dashboardData.callback_leads },
-                ].map((item) => (
-                  <div key={item.label} className="flex items-center justify-between gap-2 py-2.5 last:pb-0">
-                    <dt>{item.label}</dt>
-                    <dd className="flex items-center gap-3 tabular-nums">
-                      <span className="font-medium">{item.value}</span>
-                      <span className="w-10 text-right text-xs text-muted">{dashboardData.total_leads > 0 ? `${Math.round((item.value / dashboardData.total_leads) * 100)}%` : "—"}</span>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </section>
-          <section className="card">
-            <CardHeader title="Agent activity" description={agentState.total > team.length ? teamScope : undefined} />
-            <div className="grid grid-cols-4 divide-x divide-line border-b border-line">
-              {[
-                ["Available", available],
-                ["On break", onBreak],
-                ["Idle", idle],
-                ["Disabled", disabled],
-              ].map(([label, value]) => (
-                <div key={label} className="px-4 py-3">
-                  <p className="text-lg font-semibold leading-6 tabular-nums">{value}</p>
-                  <p className="mt-0.5 text-xs text-muted">{label}</p>
-                </div>
-              ))}
-            </div>
-            <ul className="max-h-64 divide-y divide-line overflow-y-auto">
-              {team.map((agent) => (
-                <li key={agent.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                  <span className="truncate text-[13px] font-medium">{agent.full_name}</span>
-                  <StatusBadge label={agentActivityLabel(agent)} />
-                </li>
-              ))}
-              {team.length === 0 ? <li className="px-5 py-4 text-[13px] text-muted">No approved agents.</li> : null}
-            </ul>
-          </section>
-          </div>
-        </div>
-
         <AgentAnalytics
           data={analyticsData}
           onData={setAnalyticsData}
           rpcName="get_admin_analytics"
           description="Team calling activity and results"
+          showProducts={false}
         />
     </>
     );

@@ -137,6 +137,13 @@ export type AdminLeadRow = {
   callback_at: string | null;
 };
 
+export type AdminLeadsResponse = {
+  total: number;
+  page: number;
+  limit: number;
+  rows: AdminLeadRow[];
+};
+
 export type AdminCallbackRow = {
   lead_id: number;
   name: string | null;

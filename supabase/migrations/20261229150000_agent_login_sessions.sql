@@ -178,7 +178,7 @@ begin
         ) as row_data
         from public.profiles p
         where p.role = 'agent' and p.approval_status = 'APPROVED'
-        order by p.full_name
+        order by nullif(regexp_replace(p.full_name, '\D', '', 'g'), '')::int nulls last, p.full_name
         limit v_limit offset v_offset
       ) s
     ), '[]'::jsonb)

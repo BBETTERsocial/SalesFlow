@@ -19,8 +19,6 @@ export const guides: Record<string, string[]> = {
     "A same-day callback stays a New Lead, not a Call Back Lead.",
     "Conversion Rate = Orders today / Handled Leads today.",
     "Call Backs counts today's scheduled Call Backs and Not Answered retries.",
-    "Follow-up monitoring includes scheduled Call Backs and Not Answered retries.",
-    "Login and logout today lists every sign-in and sign-out for each agent.",
     "Analytics shows team results for Today, 7 Days, 30 Days, or a custom date range.",
   ],
   "admin-agents": [
