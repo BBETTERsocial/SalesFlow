@@ -671,7 +671,7 @@ export function AgentDesk({
                       {onBreak
                         ? "End the break when you are ready to continue calling."
                         : home.profile.idle_started_at
-                          ? "Idle time is running. Fetch a new lead to end idle time. A missed lead waits 1 hour before another agent can take it."
+                          ? "Idle time is running. Fetch a new lead to end idle time. A missed lead waits 10 minutes before another agent can take it."
                           : home.active_lead
                             ? "Click Fetch Lead to show this call. Save the result within 5 minutes."
                             : "Click Fetch Lead when you are ready to call. Save the result within 5 minutes."}

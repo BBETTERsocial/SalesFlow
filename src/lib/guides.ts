@@ -70,7 +70,7 @@ export const guides: Record<string, string[]> = {
     "After a saved lead, idle time starts after 1 minute unless you Fetch Lead first.",
     "A missed lead starts idle time immediately. Idle time fills the screen until Fetch Lead.",
     "While idle, Break still opens and resumes leftover time. Leaderboard and other desk buttons stay available.",
-    "A missed lead waits 1 hour, then another agent can fetch it.",
+    "A missed lead waits 10 minutes, then another agent can fetch it.",
     "Priority is due Call Backs, then Not Answered retries, then fresh New Leads.",
     "Not Answered retries after 2 hours, then 24 hours, then Unreachable at attempt 3.",
     "Call Back requires a future date and time. Ordered requires the order ID.",
