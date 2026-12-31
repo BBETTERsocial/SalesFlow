@@ -485,7 +485,9 @@ export function AdminDesk({
                   }}
                 >
                   <option value="">All statuses</option>
-                  {(leadState.statuses ?? []).map((status) => (
+                  {(leadState.statuses ?? [])
+                    .filter((status) => statusLabel(status) !== "Other")
+                    .map((status) => (
                     <option key={status} value={status}>{statusLabel(status)}</option>
                   ))}
                 </Select>
