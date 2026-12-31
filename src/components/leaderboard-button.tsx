@@ -8,6 +8,7 @@ import type { LeaderboardRow } from "@/lib/types";
 
 const ranges = [
   { id: "today", label: "Today" },
+  { id: "yesterday", label: "Yesterday" },
   { id: "week", label: "This Week" },
   { id: "month", label: "This Month" },
 ] as const;

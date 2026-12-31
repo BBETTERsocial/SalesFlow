@@ -1,11 +1,11 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, TrendingUp, UserPlus, Users } from "lucide-react";
+import { CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, Timer, TrendingUp, UserPlus, Users } from "lucide-react";
 import { AgentAnalytics, type AgentAnalyticsData } from "@/components/agent-analytics";
 import { DeskShell } from "@/components/app-header";
 import { DataTable } from "@/components/ui/data-table";
-import { Button, CardHeader, Dropdown, Input, Modal, PageHeader, Segmented, StatCard, StatusBadge, ToastNotification, Toggle, initials } from "@/components/ui/primitives";
+import { Button, CardHeader, Dropdown, Input, Modal, PageHeader, Segmented, Select, StatCard, StatusBadge, ToastNotification, Toggle, initials } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { CurrentDate } from "@/components/ui/current-date";
 import { breakLabel } from "@/lib/breaks";
@@ -57,11 +57,18 @@ export function AdminDesk({
   const [leadState, setLeadState] = useState(leads);
   const [leadPage, setLeadPage] = useState(leads.page || 1);
   const [leadQuery, setLeadQuery] = useState("");
+  const [leadAgentId, setLeadAgentId] = useState("");
+  const [leadStatus, setLeadStatus] = useState("");
+  const [leadProduct, setLeadProduct] = useState("");
+  const appliedLeadQuery = useRef("");
+  const [leadSearching, setLeadSearching] = useState(false);
   const [callbackRows, setCallbackRows] = useState(callbacks);
   const [todayFollowUps, setTodayFollowUps] = useState<AdminCallbackRow[]>(
     callbackScope === "today" && !callbackDate ? callbacks : [],
   );
   const [assignedOnly, setAssignedOnly] = useState(assigned);
+  const leadFilters = useRef({ assignedOnly, agentId: leadAgentId, status: leadStatus, product: leadProduct });
+  leadFilters.current = { assignedOnly, agentId: leadAgentId, status: leadStatus, product: leadProduct };
   const [scope, setScope] = useState(callbackScope);
   const [date, setDate] = useState(callbackDate);
   const [agentPage, setAgentPage] = useState(page);
@@ -91,7 +98,23 @@ export function AdminDesk({
   }, [tab]);
 
   useEffect(() => {
+    if (tab !== "leads") return;
+    if (leadQuery === appliedLeadQuery.current) return;
+    const trimmed = leadQuery.trim();
+    if (trimmed.length === 1 && !/^\d+$/.test(trimmed)) return;
+    const timer = window.setTimeout(() => {
+      appliedLeadQuery.current = leadQuery;
+      const filters = leadFilters.current;
+      void loadLeads(1, filters.assignedOnly, leadQuery, filters.agentId, filters.status, filters.product);
+    }, 200);
+    return () => window.clearTimeout(timer);
+    // Search as the admin types. Filters reload immediately in their own handlers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leadQuery]);
+
+  useEffect(() => {
     if (tab !== "db" && tab !== "agents") return;
+    void refreshAgents(tab === "agents" ? agentPage : 1);
     const timer = window.setInterval(() => {
       void refreshAgents();
     }, 15000);
@@ -116,7 +139,11 @@ export function AdminDesk({
   async function refreshAgents(nextPage = agentPage) {
     if (!(await requireSession())) return;
     dataVersion.current.agents++;
-    const { data, error: agentsError } = await supabase.rpc("get_admin_agents", { p_page: nextPage, p_limit: 20 });
+    const dashboardView = tab === "db";
+    const { data, error: agentsError } = await supabase.rpc("get_admin_agents", {
+      p_page: dashboardView ? 1 : nextPage,
+      p_limit: dashboardView ? 50 : 20,
+    });
     if (agentsError || !data) {
       if (sessionLost(agentsError?.message)) return;
       setError(agentsError?.message ?? "Could not refresh agents.");
@@ -169,27 +196,46 @@ export function AdminDesk({
     await refreshAgents();
   }
 
-  async function loadLeads(nextPage = leadPage, nextAssigned = assignedOnly, nextQuery = leadQuery) {
-    dataVersion.current.leads++;
+  async function loadLeads(
+    nextPage = leadPage,
+    nextAssigned = assignedOnly,
+    nextQuery = leadQuery,
+    nextAgentId = leadAgentId,
+    nextStatus = leadStatus,
+    nextProduct = leadProduct,
+  ) {
+    const requestId = dataVersion.current.leads + 1;
+    dataVersion.current.leads = requestId;
+    const agentId = nextAssigned ? nextAgentId : "";
+    setLeadSearching(true);
     const { data, error: leadsError } = await supabase.rpc("get_admin_leads", {
       p_assigned: nextAssigned,
       p_page: nextPage,
       p_limit: 20,
-      p_query: nextQuery || null,
+      p_query: nextQuery.trim() || null,
+      p_agent_id: agentId || null,
+      p_status: nextStatus || null,
+      p_product: nextProduct || null,
     });
+    if (requestId !== dataVersion.current.leads) return;
+    setLeadSearching(false);
     if (leadsError || !data) {
       setError(leadsError?.message ?? "Could not load leads.");
       return;
     }
-    dataVersion.current.leads++;
     setAssignedOnly(nextAssigned);
     setLeadPage(nextPage);
-    setLeadQuery(nextQuery);
+    appliedLeadQuery.current = nextQuery;
+    setLeadAgentId(agentId);
+    setLeadStatus(nextStatus);
+    setLeadProduct(nextProduct);
     setLeadState(data as AdminLeadsResponse);
   }
 
-  async function toggleAssigned() {
-    await loadLeads(1, !assignedOnly, leadQuery);
+  async function changeAssigned(nextAssigned: boolean) {
+    setLeadStatus("");
+    setLeadProduct("");
+    await loadLeads(1, nextAssigned, leadQuery, nextAssigned ? leadAgentId : "", "", "");
   }
 
   async function loadCallbacks(nextScope: string, nextDate: string) {
@@ -220,9 +266,17 @@ export function AdminDesk({
     try {
       const [dashboardResult, agentsResult, leadsResult, callbacksResult, todayCallbacksResult] = await Promise.all([
         supabase.rpc("get_admin_dashboard"),
-        supabase.rpc("get_admin_agents", { p_page: agentPage, p_limit: 20 }),
+        supabase.rpc("get_admin_agents", { p_page: tab === "db" ? 1 : agentPage, p_limit: tab === "db" ? 50 : 20 }),
         tab === "leads"
-          ? supabase.rpc("get_admin_leads", { p_assigned: assignedOnly, p_page: leadPage, p_limit: 20, p_query: leadQuery || null })
+          ? supabase.rpc("get_admin_leads", {
+            p_assigned: assignedOnly,
+            p_page: leadPage,
+            p_limit: 20,
+            p_query: leadQuery || null,
+            p_agent_id: assignedOnly && leadAgentId ? leadAgentId : null,
+            p_status: leadStatus || null,
+            p_product: leadProduct || null,
+          })
           : Promise.resolve({ data: leadState, error: null }),
         supabase.rpc("get_admin_callbacks", { p_scope: scope, p_date: date || null }),
         supabase.rpc("get_admin_callbacks", { p_scope: "today", p_date: null }),
@@ -350,7 +404,7 @@ export function AdminDesk({
               { id: "breaks-today", header: "Breaks Today", sortValue: (row) => breaksTaken(row), cell: (row) => <span className="whitespace-nowrap">{breaksTaken(row)}</span> },
               { id: "available", header: "Available", align: "right", sortValue: (row) => row.day_time?.available_seconds ?? 0, cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatDuration(row.day_time?.available_seconds)}</span> },
               { id: "break", header: "Break Time", align: "right", sortValue: (row) => row.day_time?.break_seconds ?? 0, cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatDuration(row.day_time?.break_seconds)}</span> },
-              { id: "idle", header: "Idle", align: "right", sortValue: (row) => row.day_time?.idle_seconds ?? 0, cell: (row) => <span className="whitespace-nowrap tabular-nums">{formatDuration(row.day_time?.idle_seconds)}</span> },
+              { id: "idle", header: "Idle", align: "right", sortValue: (row) => row.day_time?.idle_seconds ?? 0, cell: (row) => <span className={`whitespace-nowrap tabular-nums ${agentIsIdle(row) ? "font-medium text-danger" : ""}`}>{formatDuration(row.day_time?.idle_seconds)}</span> },
               { id: "today", header: "Today Leads", align: "right", sortValue: (row) => row.metrics.handled_leads, cell: (row) => row.metrics.handled_leads },
               { id: "assigned", header: "Assigned Leads", hint: "New | Call Back", align: "right", cell: (row) => <span className="whitespace-nowrap">{row.metrics.unique_leads} | {row.metrics.callback_leads}</span> },
               { id: "orders", header: "Orders", hint: "New | Call Back", align: "right", sortValue: (row) => row.metrics.orders, cell: (row) => <span className="whitespace-nowrap">{row.metrics.unique_orders} | {row.metrics.callback_orders}</span> },
@@ -378,7 +432,6 @@ export function AdminDesk({
         <>
           <PageHeader title="Leads" description="Track customer enquiries, assignments, and call progress. All times are in IST." />
           <DataTable
-            key={`${assignedOnly}-${leadPage}-${leadQuery}`}
             compact
             rows={leadState.rows}
             rowKey={(row) => row.lead_id}
@@ -393,30 +446,71 @@ export function AdminDesk({
                     { value: "unassigned", label: "Not Assigned" },
                   ]}
                   onChange={(value) => {
-                    if ((value === "assigned") !== assignedOnly) void toggleAssigned();
+                    const nextAssigned = value === "assigned";
+                    if (nextAssigned !== assignedOnly) void changeAssigned(nextAssigned);
                   }}
                 />
                 <Input
                   value={leadQuery}
-                  placeholder="Search name, phone, or lead ID"
+                  placeholder="Search name, full phone, lead ID, or agent"
                   aria-label="Search leads"
                   onChange={(event) => setLeadQuery(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Enter") void loadLeads(1, assignedOnly, leadQuery);
+                    if (event.key === "Enter") void loadLeads(1, assignedOnly, leadQuery, leadAgentId, leadStatus, leadProduct);
                   }}
                 />
-                <Button size="sm" onClick={() => void loadLeads(1, assignedOnly, leadQuery)}>Search</Button>
+                <Select
+                  aria-label="Filter by agent"
+                  className="!w-auto"
+                  value={leadAgentId}
+                  onChange={(event) => {
+                    const nextAgentId = event.target.value;
+                    setLeadAgentId(nextAgentId);
+                    void loadLeads(1, nextAgentId ? true : assignedOnly, leadQuery, nextAgentId, leadStatus, leadProduct);
+                  }}
+                >
+                  <option value="">All agents</option>
+                  {agentState.rows.map((agent) => (
+                    <option key={agent.id} value={agent.id}>{agent.full_name}</option>
+                  ))}
+                </Select>
+                <Select
+                  aria-label="Filter by status"
+                  className="!w-auto"
+                  value={leadStatus}
+                  onChange={(event) => {
+                    const nextStatus = event.target.value;
+                    setLeadStatus(nextStatus);
+                    void loadLeads(1, assignedOnly, leadQuery, leadAgentId, nextStatus, leadProduct);
+                  }}
+                >
+                  <option value="">All statuses</option>
+                  {(leadState.statuses ?? []).map((status) => (
+                    <option key={status} value={status}>{statusLabel(status)}</option>
+                  ))}
+                </Select>
+                <Select
+                  aria-label="Filter by product"
+                  className="!w-auto"
+                  value={leadProduct}
+                  onChange={(event) => {
+                    const nextProduct = event.target.value;
+                    setLeadProduct(nextProduct);
+                    void loadLeads(1, assignedOnly, leadQuery, leadAgentId, leadStatus, nextProduct);
+                  }}
+                >
+                  <option value="">All products</option>
+                  {(leadState.products ?? []).map((product) => (
+                    <option key={product} value={product}>{product}</option>
+                  ))}
+                </Select>
               </>
             }
-            filters={[
-              { id: "status", label: "Statuses", value: (row) => statusLabel(row.status) },
-              { id: "product", label: "Products", value: (row) => row.product || "" },
-            ]}
             emptyTitle={assignedOnly ? "No assigned leads" : "No unassigned leads"}
             emptyDescription="Leads in this category will appear here."
             footer={
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-muted">
-                <p>Page {leadPage} · {leadState.total} leads</p>
+                <p>{leadSearching ? "Searching…" : `Page ${leadPage} · ${leadState.total} leads`}</p>
                 <div className="flex gap-2">
                   {leadPage > 1 ? <Button size="sm" onClick={() => void loadLeads(leadPage - 1)}>Previous</Button> : null}
                   {leadPage * 20 < leadState.total ? <Button size="sm" onClick={() => void loadLeads(leadPage + 1)}>Next</Button> : null}
@@ -523,6 +617,8 @@ export function AdminDesk({
 
     const todayCallBacks = todayFollowUps.filter((row) => row.kind !== "retry").length;
     const todayNotAnswered = todayFollowUps.filter((row) => row.kind === "retry").length;
+    const availableAgentCount = agentState.rows.filter((agent) => agentActivityLabel(agent) === "Available").length;
+    const breakAgentCount = agentState.rows.filter((agent) => agentOnBreak(agent)).length;
 
     return (
       <>
@@ -556,6 +652,8 @@ export function AdminDesk({
           <StatCard icon={Users} label="Total Leads" value={dashboardData.total_leads} hint={`New ${dashboardData.unique_leads} · Call Back ${dashboardData.callback_leads}`} />
           <StatCard icon={Phone} label="New Lead Calls" value={dashboardData.unique_calls} hint="Calls to new leads" />
           <StatCard icon={CalendarClock} label="Call Backs" value={todayFollowUps.length} hint={`Call Back ${todayCallBacks} · Not Answered ${todayNotAnswered}`} />
+          <StatCard icon={Users} label="Available Agents" value={availableAgentCount} hint={`${agentState.total} approved agents`} />
+          <StatCard icon={Timer} label="On Break" value={breakAgentCount} hint="Agents currently on break" />
         </div>
 
         <AgentAnalytics
@@ -563,7 +661,6 @@ export function AdminDesk({
           onData={setAnalyticsData}
           rpcName="get_admin_analytics"
           description="Team calling activity and results"
-          showProducts={false}
         />
     </>
     );
@@ -597,6 +694,10 @@ function callbackDetails(row: AdminLeadRow) {
 
 function agentOnBreak(agent: AdminAgentRow) {
   return Boolean(agent.is_active && agent.day_time?.presence === "on_break");
+}
+
+function agentIsIdle(agent: AdminAgentRow) {
+  return Boolean(agent.is_active && !agentOnBreak(agent) && (agent.day_time?.idle_started_at || agent.activity === "Idle"));
 }
 
 function agentActivityLabel(agent: AdminAgentRow) {

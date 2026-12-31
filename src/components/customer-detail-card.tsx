@@ -4,7 +4,6 @@ import type { FormEvent } from "react";
 import {
   CalendarClock,
   Check,
-  CircleEllipsis,
   Phone,
   PhoneMissed,
   RotateCcw,
@@ -17,14 +16,13 @@ import { CopyPhoneButton } from "@/components/ui/copy-phone-button";
 import { formatIst, outcomeLabel, statusLabel } from "@/lib/format";
 import type { ActiveLead, Remark } from "@/lib/types";
 
-export type OutcomeId = "order_confirmed" | "no_answer" | "callback" | "not_interested" | "other";
+export type OutcomeId = "order_confirmed" | "no_answer" | "callback" | "not_interested";
 
 const outcomes: { id: OutcomeId; title: string; icon: LucideIcon }[] = [
   { id: "order_confirmed", title: "Ordered", icon: ShoppingBag },
   { id: "no_answer", title: "Not Answered", icon: PhoneMissed },
   { id: "callback", title: "Call Back", icon: CalendarClock },
   { id: "not_interested", title: "Not Interested", icon: ThumbsDown },
-  { id: "other", title: "Other", icon: CircleEllipsis },
 ];
 
 export function ActivityTimeline({
@@ -233,11 +231,10 @@ export function DispositionForm({
         ) : null}
 
         <label className="field-label">
-          <span>Remark <span className="font-normal text-muted">{outcome === "other" ? "(required)" : "(optional)"}</span></span>
+          <span>Remark <span className="font-normal text-muted">(optional)</span></span>
           <Textarea
             value={remark}
             onChange={(event) => onRemark(event.target.value)}
-            required={outcome === "other"}
             placeholder="Add notes about this conversation"
             rows={3}
           />

@@ -25,6 +25,10 @@ export async function POST(
     return NextResponse.json({ error: "That lead is not the active locked lead." }, { status: 409 });
   }
 
+  if (!body.outcome || !["callback", "order_confirmed", "no_answer", "not_interested"].includes(body.outcome)) {
+    return NextResponse.json({ error: "Choose Ordered, Not Answered, Call Back, or Not Interested." }, { status: 400 });
+  }
+
   const { data, error } = await supabase.rpc("save_outcome", {
     p_outcome: body.outcome,
     p_remark: body.remark ?? "",

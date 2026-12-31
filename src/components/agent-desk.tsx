@@ -9,7 +9,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { Button, CardHeader, Dropdown, Modal, PageHeader, StatCard, StatusBadge, ToastNotification } from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/client";
 import { CurrentDate } from "@/components/ui/current-date";
-import { BREAK_OPTIONS, breakLabel } from "@/lib/breaks";
+import { BREAK_OPTIONS, breakLabel, isResumableBreak } from "@/lib/breaks";
 import { formatClock, formatDuration, formatIst, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
 import type { ActiveLead, AgentCallbackRow, AgentHistoryRow, AgentHome, BreakType, DayMetrics, DayTime } from "@/lib/types";
@@ -58,8 +58,13 @@ export function AgentDesk({
   const [breakPickerOpen, setBreakPickerOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [clockBase, setClockBase] = useState(() => Date.now());
+  const [clockReady, setClockReady] = useState(false);
   const missInFlight = useRef(false);
   const leadRevealed = useRef(false);
+  const wrapUpRefresh = useRef(false);
+  const pendingRef = useRef(false);
+  const refreshHomeRef = useRef<() => Promise<void>>(async () => {});
+  pendingRef.current = pending;
 
   function clearLeadForm() {
     setOutcome("");
@@ -75,8 +80,30 @@ export function AgentDesk({
   }
 
   useEffect(() => {
+    setClockReady(true);
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      if (pendingRef.current) return;
+      void refreshHomeRef.current();
+    };
+    const timer = window.setInterval(sync, 10000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") sync();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onFocusSync);
+    function onFocusSync() {
+      sync();
+    }
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onFocusSync);
+    };
   }, []);
 
   async function refreshHome() {
@@ -106,6 +133,7 @@ export function AgentDesk({
     if (historyResult.data) setHistoryRows(historyResult.data as AgentHistoryRow[]);
     if (callbacksResult.data) setCallbackRows(callbacksResult.data as AgentCallbackRow[]);
   }
+  refreshHomeRef.current = refreshHome;
 
   async function fetchLead() {
     setPending(true);
@@ -154,6 +182,19 @@ export function AgentDesk({
     await refreshHome();
   }
 
+  async function cancelBreak() {
+    setPending(true);
+    setError("");
+    const { error: breakError } = await supabase.rpc("cancel_break");
+    setPending(false);
+    if (breakError) {
+      setError(breakError.message);
+      return;
+    }
+    setMessage("Break cancelled.");
+    await refreshHome();
+  }
+
   async function markMissed() {
     if (missInFlight.current) return;
     missInFlight.current = true;
@@ -183,10 +224,6 @@ export function AgentDesk({
     event.preventDefault();
     if (!outcome) {
       setError("Choose an outcome.");
-      return;
-    }
-    if (outcome === "other" && !remark.trim()) {
-      setError("Remark is required for Other.");
       return;
     }
     if (outcome === "callback" && !callbackAt) {
@@ -232,10 +269,33 @@ export function AgentDesk({
     break_label: breakLabel(home.profile.break_type),
     break_started_at: home.profile.break_started_at ?? null,
     break_allowed_seconds: null,
+    break_consumed_seconds: 0,
     idle_started_at: home.profile.idle_started_at ?? null,
+    idle_after: home.profile.idle_after ?? null,
+    wrap_up_remaining_seconds: null,
     breaks_used: [],
+    break_remaining: {},
+    can_cancel_break: false,
+    cancel_remaining_seconds: null,
   };
   const onBreak = home.profile.presence === "on_break";
+  const holdingLead = Boolean(lead || home.active_lead);
+  const idleAfter = dayTime.idle_after ?? home.profile.idle_after ?? null;
+  const wrappingUp = Boolean(idleAfter) && !onBreak && !home.profile.idle_started_at && !holdingLead;
+  const wrapUpRemaining = wrappingUp && idleAfter
+    ? Math.max(0, Math.ceil((new Date(idleAfter).getTime() - now) / 1000))
+    : 0;
+  const isIdle = Boolean(home.profile.idle_started_at) && !onBreak && !holdingLead;
+
+  useEffect(() => {
+    if (!clockReady || (!onBreak && !isIdle)) return;
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [clockReady, onBreak, isIdle]);
+
+  const idleStarted = home.profile.idle_started_at ? new Date(home.profile.idle_started_at).getTime() : null;
+  const idleElapsed = idleStarted ? Math.max(0, Math.floor((now - idleStarted) / 1000)) : 0;
   const liveElapsed = Math.max(0, Math.floor((now - clockBase) / 1000));
   const liveDayTime: DayTime = {
     ...dayTime,
@@ -244,13 +304,30 @@ export function AgentDesk({
     idle_seconds: dayTime.idle_seconds + (!onBreak && home.profile.idle_started_at ? liveElapsed : 0),
   };
   const breakStarted = dayTime.break_started_at ? new Date(dayTime.break_started_at).getTime() : null;
-  const breakElapsed = breakStarted ? Math.max(0, Math.floor((now - breakStarted) / 1000)) : 0;
+  const breakSessionElapsed = breakStarted ? Math.max(0, Math.floor((now - breakStarted) / 1000)) : 0;
+  const breakElapsed = (dayTime.break_consumed_seconds ?? 0) + breakSessionElapsed;
   const breakAllowed = dayTime.break_allowed_seconds ?? 0;
   const breakExceeded = onBreak && breakAllowed > 0 && breakElapsed > breakAllowed;
   const breakRemaining = Math.max(0, breakAllowed - breakElapsed);
+  const cancelRemaining = onBreak && !isResumableBreak(dayTime.break_type)
+    ? Math.max(0, 60 - breakSessionElapsed)
+    : 0;
+  const canCancelBreak = cancelRemaining > 0;
   const submitBy = lead?.submit_by ? new Date(lead.submit_by).getTime() : lead ? new Date(lead.assigned_at).getTime() + 5 * 60 * 1000 : null;
   const submitRemaining = submitBy ? Math.ceil((submitBy - now) / 1000) : null;
   const submitExpired = Boolean(lead) && submitRemaining != null && submitRemaining <= 0;
+
+  useEffect(() => {
+    if (!wrappingUp || wrapUpRemaining > 0 || pending) {
+      if (wrapUpRemaining > 0) wrapUpRefresh.current = false;
+      return;
+    }
+    if (wrapUpRefresh.current) return;
+    wrapUpRefresh.current = true;
+    void refreshHome();
+    // When the 1-minute submit buffer ends, refresh so idle time starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wrappingUp, wrapUpRemaining, pending]);
 
   useEffect(() => {
     if (!lead) return;
@@ -305,20 +382,52 @@ export function AgentDesk({
     />
   );
 
-  const breakBanner = onBreak ? (
-    <section className="break-timer" data-exceeded={breakExceeded ? "true" : "false"} aria-live="polite">
-      <div>
-        <p className="text-sm font-semibold">{dayTime.break_label || breakLabel(home.profile.break_type)}</p>
-        <p className="mt-1 text-[13px] text-muted">
-          {breakExceeded ? "Exceeded time for this break" : "Time remaining on this break"}
-        </p>
-      </div>
-      <p className={`break-timer-clock ${breakExceeded ? "text-danger" : "text-ink"}`}>
+  const statusScreen = !clockReady ? null : onBreak ? (
+    <section className="status-screen" data-kind="break" data-exceeded={breakExceeded ? "true" : "false"} aria-live="polite">
+      <p className="status-screen-kicker">Break time</p>
+      <h2 className="status-screen-title">{dayTime.break_label || breakLabel(home.profile.break_type)}</h2>
+      <p className={`status-screen-clock ${breakExceeded ? "text-danger" : ""}`}>
         {breakExceeded ? `+${formatClock(breakElapsed - breakAllowed)}` : formatClock(breakRemaining)}
       </p>
-      <Button variant="primary" disabled={pending} onClick={() => void endBreak()}>
-        End break
-      </Button>
+      <p className="status-screen-copy">
+        {breakExceeded
+          ? "Exceeded time for this break"
+          : isResumableBreak(dayTime.break_type)
+            ? "Time remaining on this break. End it to resume later today."
+            : canCancelBreak
+              ? `Cancel within ${formatClock(cancelRemaining)} if this break was started by mistake`
+              : "Time remaining on this break"}
+      </p>
+      <p className="status-screen-meta">Today · {formatDuration(liveDayTime.break_seconds)} on break</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {canCancelBreak ? (
+          <Button disabled={pending} onClick={() => void cancelBreak()}>
+            Cancel
+          </Button>
+        ) : null}
+        <Button variant="primary" disabled={pending} onClick={() => void endBreak()}>
+          End break
+        </Button>
+      </div>
+    </section>
+  ) : isIdle ? (
+    <section className="status-screen" data-kind="idle" aria-live="polite">
+      <p className="status-screen-kicker">Idle time</p>
+      <h2 className="status-screen-title">Idle</h2>
+      <p className="status-screen-clock">{formatClock(idleElapsed)}</p>
+      <p className="status-screen-copy">
+        Fetch Lead to end idle time.
+      </p>
+      <p className="status-screen-meta">Today · {formatDuration(liveDayTime.idle_seconds)} idle</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button disabled={pending} onClick={() => setBreakPickerOpen(true)}>
+          Break
+        </Button>
+        <Button variant="primary" disabled={pending} onClick={() => void fetchLead()}>
+          <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          {pending ? "Fetching..." : "Fetch Lead"}
+        </Button>
+      </div>
     </section>
   ) : null;
 
@@ -326,7 +435,7 @@ export function AgentDesk({
     <div className="grid gap-3 sm:grid-cols-3">
       <StatCard icon={Clock3} label="Available time" value={formatDuration(liveDayTime.available_seconds)} hint="Today · not on break" />
       <StatCard icon={Timer} label="Break time" value={formatDuration(liveDayTime.break_seconds)} hint="Today · all breaks" />
-      <StatCard icon={Users} label="Idle time" value={formatDuration(liveDayTime.idle_seconds)} hint="Missed leads until next fetch" />
+      <StatCard icon={Users} label="Idle time" value={formatDuration(liveDayTime.idle_seconds)} hint="After missed leads and the 1 minute submit buffer" tone={isIdle ? "danger" : undefined} />
     </div>
   );
 
@@ -353,7 +462,7 @@ export function AgentDesk({
                     : onBreak
                       ? `You are on ${dayTime.break_label || "a break"}.`
                       : home.profile.idle_started_at
-                        ? "Lead missed. Fetch a new lead to end idle time."
+                        ? "Idle time is running. Fetch a new lead to end idle time."
                         : home.active_lead
                           ? "Open Active and click Fetch Lead to show the current call."
                           : "Open Active to fetch your next lead."}
@@ -477,7 +586,6 @@ export function AgentDesk({
     }
 
     const fetchDisabled = pending || Boolean(lead) || onBreak;
-    const holdingLead = Boolean(lead || home.active_lead);
 
     return (
       <>
@@ -558,12 +666,12 @@ export function AgentDesk({
                     <PhoneCall className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   </span>
                   <div>
-                    <h2 className="text-sm font-semibold">{onBreak ? `You are on ${dayTime.break_label || "a break"}` : home.profile.idle_started_at ? "Lead missed" : home.active_lead ? "Lead ready" : "No active lead"}</h2>
+                    <h2 className={`text-sm font-semibold ${isIdle ? "text-danger" : ""}`}>{onBreak ? `You are on ${dayTime.break_label || "a break"}` : home.profile.idle_started_at ? "Idle" : home.active_lead ? "Lead ready" : "No active lead"}</h2>
                     <p className="mt-1 max-w-lg text-[13px] leading-5 text-muted">
                       {onBreak
                         ? "End the break when you are ready to continue calling."
                         : home.profile.idle_started_at
-                          ? "This lead was missed after 5 minutes. Fetch a new lead to end idle time. The missed lead waits 1 hour before another agent can take it."
+                          ? "Idle time is running. Fetch a new lead to end idle time. A missed lead waits 1 hour before another agent can take it."
                           : home.active_lead
                             ? "Click Fetch Lead to show this call. Save the result within 5 minutes."
                             : "Click Fetch Lead when you are ready to call. Save the result within 5 minutes."}
@@ -630,25 +738,30 @@ export function AgentDesk({
       currentTab={tab}
       onTabChange={changeTab}
     >
-      {breakBanner}
+      {statusScreen}
       {renderContent()}
       <Modal
         open={breakPickerOpen}
         onClose={() => setBreakPickerOpen(false)}
         title="Choose a break"
-        description="Each break can be taken once today. The timer starts when you select it."
+        description="Break is 30 minutes and can be resumed. The other breaks can be cancelled in the first minute."
       >
         <ul className="divide-y divide-line">
           {BREAK_OPTIONS.map((option) => {
             const used = dayTime.breaks_used?.includes(option.id);
+            const remaining = dayTime.break_remaining?.[option.id];
+            const canResume = isResumableBreak(option.id) && Boolean(used) && (remaining ?? 0) > 0;
+            const fullyUsed = Boolean(used) && !canResume;
             return (
               <li key={option.id} className="flex items-center justify-between gap-3 py-3">
                 <div>
                   <p className="text-sm font-medium">{option.label}</p>
-                  <p className="text-xs text-muted">{option.minutes} minutes</p>
+                  <p className="text-xs text-muted">
+                    {canResume ? `${formatClock(remaining ?? 0)} left today` : `${option.minutes} minutes`}
+                  </p>
                 </div>
-                <Button size="sm" variant="primary" disabled={pending || used} onClick={() => void startBreak(option.id)}>
-                  {used ? "Used today" : "Start"}
+                <Button size="sm" variant="primary" disabled={pending || fullyUsed} onClick={() => void startBreak(option.id)}>
+                  {fullyUsed ? "Used today" : canResume ? "Resume" : "Start"}
                 </Button>
               </li>
             );

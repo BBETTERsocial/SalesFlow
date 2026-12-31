@@ -72,13 +72,11 @@ export function AgentAnalytics({
   onData,
   rpcName = "get_agent_analytics",
   description = "Your calling activity and results",
-  showProducts = true,
 }: {
   data: AgentAnalyticsData | null;
   onData: (data: AgentAnalyticsData) => void;
   rpcName?: "get_agent_analytics" | "get_admin_analytics";
   description?: string;
-  showProducts?: boolean;
 }) {
   const [range, setRange] = useState<RangeId>("7");
   const [customFrom, setCustomFrom] = useState(shiftIstDate(-6));
@@ -121,19 +119,7 @@ export function AgentAnalytics({
       }));
     }
 
-    const firstDate = days[0]?.date ?? "";
-    const productMap = new Map<string, { product: string; calls: number; orders: number }>();
-    for (const row of data.products) {
-      if (row.date < firstDate) continue;
-      const current = productMap.get(row.product) ?? { product: row.product, calls: 0, orders: 0 };
-      current.calls += Number(row.calls);
-      current.orders += Number(row.orders);
-      productMap.set(row.product, current);
-    }
-    const products = [...productMap.values()].sort(
-      (a, b) => b.calls - a.calls || b.orders - a.orders || a.product.localeCompare(b.product),
-    );
-    return { total, points, products, dayCount: days.length };
+    return { total, points, dayCount: days.length };
   }, [data, hourly, range]);
 
   async function load(nextRange: RangeId, from?: string, to?: string) {
@@ -186,7 +172,7 @@ export function AgentAnalytics({
     );
   }
 
-  const { total, points, products, dayCount } = view;
+  const { total, points, dayCount } = view;
   const max = Math.max(1, ...points.map((point) => Math.max(point.calls, point.answered, point.orders)));
   const step = Math.max(1, Math.ceil(max / 4));
   const tickCount = max < 4 ? max : 4;
@@ -362,31 +348,6 @@ export function AgentAnalytics({
           </div>
         </div>
       </div>
-
-      {showProducts ? (
-      <div className="card">
-        <div className="card-header">
-          <h3 className="section-title">Product performance</h3>
-          {products.length > 6 ? <span className="text-xs text-muted">Top 6 of {products.length} products</span> : null}
-        </div>
-        <div className="card-body">
-        {products.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted">Product results will appear after calls are saved.</p>
-        ) : (
-          <ul className="grid gap-x-8 gap-y-4 md:grid-cols-2">
-            {products.slice(0, 6).map((product) => (
-              <li key={product.product}>
-                <div className="flex flex-wrap justify-between gap-2 text-sm">
-                  <span className="font-medium">{product.product}</span>
-                  <span className="text-muted">{product.calls} {product.calls === 1 ? "call" : "calls"} · {product.orders} {product.orders === 1 ? "order" : "orders"}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        </div>
-      </div>
-      ) : null}
     </section>
   );
 }

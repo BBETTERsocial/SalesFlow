@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AgentDesk } from "@/components/agent-desk";
 import type { AgentAnalyticsData } from "@/components/agent-analytics";
 import { Heartbeat } from "@/components/heartbeat";
+import { SessionSync } from "@/components/session-sync";
 import { requireProfile } from "@/lib/auth";
 import type { AgentCallbackRow, AgentHistoryRow, AgentHome, DayMetrics } from "@/lib/types";
 
@@ -56,6 +57,7 @@ export default async function AgentPage({
   return (
     <>
       <Heartbeat />
+      <SessionSync userId={profile.id} />
       <AgentDesk
         initialTab={tab}
         name={profile.full_name}

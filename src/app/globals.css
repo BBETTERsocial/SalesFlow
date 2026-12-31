@@ -546,7 +546,7 @@ a {
 
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 1px;
     background: var(--line);
     border: 1px solid var(--line);
@@ -618,8 +618,8 @@ a {
       grid-column: span 2;
     }
 
-    .kpi-grid > :nth-child(n + 4) {
-      grid-column: span 3;
+    .kpi-grid > :last-child:nth-child(odd) {
+      grid-column: span 2;
     }
   }
 
@@ -892,5 +892,86 @@ html {
 }
 
 .lead-deadline {
+  font-variant-numeric: tabular-nums;
+}
+
+html:has(.status-screen),
+body:has(.status-screen) {
+  overflow: hidden;
+}
+
+.status-screen {
+  position: fixed;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  left: var(--current-sidebar, var(--sidebar-width));
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 32px 24px;
+  overflow: hidden;
+  overscroll-behavior: none;
+  text-align: center;
+  background: #fffbeb;
+}
+
+@media (max-width: 1023px) {
+  .status-screen {
+    left: 0;
+  }
+}
+
+.status-screen[data-kind="idle"] {
+  background: #fef2f2;
+}
+
+.status-screen[data-kind="idle"] .status-screen-kicker,
+.status-screen[data-kind="idle"] .status-screen-title,
+.status-screen[data-kind="idle"] .status-screen-clock {
+  color: var(--danger);
+}
+
+.status-screen[data-exceeded="true"] {
+  background: #fef2f2;
+}
+
+.status-screen-kicker {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.status-screen-title {
+  font-size: clamp(28px, 5vw, 42px);
+  line-height: 1.1;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.status-screen-clock {
+  font-size: clamp(56px, 16vh, 128px);
+  line-height: 0.9;
+  font-weight: 650;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.status-screen-copy {
+  max-width: 36rem;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.status-screen-meta {
+  font-size: 13px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }

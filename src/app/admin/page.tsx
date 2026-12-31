@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AdminDesk } from "@/components/admin-desk";
 import { Heartbeat } from "@/components/heartbeat";
+import { SessionSync } from "@/components/session-sync";
 import { requireProfile } from "@/lib/auth";
 import type { AgentAnalyticsData } from "@/components/agent-analytics";
 import type { AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadsResponse } from "@/lib/types";
@@ -42,7 +43,7 @@ export default async function AdminPage({
 
   const [dashboardResult, agentsResult, leadsResult, callbacksResult, analyticsResult] = await Promise.all([
     supabase.rpc("get_admin_dashboard"),
-    supabase.rpc("get_admin_agents", { p_page: tab === "agents" ? page : 1, p_limit: 20 }),
+    supabase.rpc("get_admin_agents", { p_page: tab === "agents" ? page : 1, p_limit: tab === "agents" ? 20 : 50 }),
     tab === "leads"
       ? supabase.rpc("get_admin_leads", { p_assigned: assigned, p_page: page, p_limit: 20 })
       : Promise.resolve({ data: emptyLeads, error: null }),
@@ -65,6 +66,7 @@ export default async function AdminPage({
   return (
     <>
       <Heartbeat />
+      <SessionSync userId={profile.id} />
       <AdminDesk
         initialTab={tab}
         name={profile.full_name}

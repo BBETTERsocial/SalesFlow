@@ -121,20 +121,23 @@ export function StatCard({
   value,
   hint,
   icon: Icon,
+  tone,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   icon: LucideIcon;
+  tone?: "danger";
 }) {
+  const danger = tone === "danger";
   return (
-    <div className="card stat-card flex h-full flex-col p-4">
+    <div className={`card stat-card flex h-full flex-col p-4 ${danger ? "border-red-200 bg-red-50" : ""}`}>
       <div className="flex items-center gap-2">
-        <Icon className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
-        <p className="text-sm font-medium text-[#475569]">{label}</p>
+        <Icon className={`h-3.5 w-3.5 shrink-0 ${danger ? "text-danger" : "text-muted"}`} strokeWidth={1.75} aria-hidden="true" />
+        <p className={`text-sm font-medium ${danger ? "text-danger" : "text-[#475569]"}`}>{label}</p>
       </div>
       <div className="mt-2 flex items-end justify-between gap-2">
-        <p className="text-[28px] font-semibold leading-8 tracking-tight tabular-nums">{value}</p>
+        <p className={`text-[28px] font-semibold leading-8 tracking-tight tabular-nums ${danger ? "text-danger" : ""}`}>{value}</p>
       </div>
       <p className="mt-1 min-h-4 text-xs leading-4 text-muted tabular-nums">{hint ?? "\u00a0"}</p>
     </div>
@@ -149,9 +152,9 @@ export function StatusBadge({ label }: { label: string | null | undefined }) {
     style = "bg-green-50 text-ok";
   } else if (["new", "in progress"].includes(value)) {
     style = "bg-indigo-50 text-brand-dark";
-  } else if (["call back", "pending", "break", "admin review", "idle", "break 1", "break 2", "lunch break", "follow up and ndr", "meeting break"].includes(value)) {
+  } else if (["call back", "pending", "break", "admin review", "break 1", "break 2", "lunch break", "follow up and ndr", "meeting break"].includes(value)) {
     style = "bg-amber-50 text-warn";
-  } else if (["overdue", "unreachable", "invalid phone", "do not contact", "disabled", "missed"].includes(value)) {
+  } else if (["overdue", "unreachable", "invalid phone", "do not contact", "disabled", "missed", "idle"].includes(value)) {
     style = "bg-red-50 text-danger";
   } else if (value === "not answered") {
     style = "bg-blue-50 text-info";
@@ -418,7 +421,7 @@ export function Modal({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-4" onMouseDown={(event) => {
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-gray-950/40 p-4" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
       <div

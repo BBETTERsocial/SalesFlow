@@ -15,8 +15,14 @@ export type DayTime = {
   break_label: string;
   break_started_at: string | null;
   break_allowed_seconds: number | null;
+  break_consumed_seconds?: number;
   idle_started_at: string | null;
+  idle_after?: string | null;
+  wrap_up_remaining_seconds?: number | null;
   breaks_used: BreakType[];
+  break_remaining?: Partial<Record<BreakType, number>>;
+  can_cancel_break?: boolean;
+  cancel_remaining_seconds?: number | null;
 };
 
 export type SessionProfile = {
@@ -59,6 +65,7 @@ export type AgentHome = {
     break_type?: BreakType | null;
     break_started_at?: string | null;
     idle_started_at?: string | null;
+    idle_after?: string | null;
   };
   day_time?: DayTime;
   submit_limit_seconds?: number;
@@ -142,6 +149,8 @@ export type AdminLeadsResponse = {
   page: number;
   limit: number;
   rows: AdminLeadRow[];
+  statuses?: string[];
+  products?: string[];
 };
 
 export type AdminCallbackRow = {
