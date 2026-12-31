@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarClock, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, Timer, TrendingUp, UserPlus, Users } from "lucide-react";
+import { CalendarClock, Download, RefreshCw, CheckCircle2, Eye, Phone, ShoppingBag, Timer, TrendingUp, UserPlus, Users } from "lucide-react";
 import { AgentAnalytics, type AgentAnalyticsData } from "@/components/agent-analytics";
 import { DeskShell } from "@/components/app-header";
 import { DataTable } from "@/components/ui/data-table";
@@ -9,7 +9,7 @@ import { Button, CardHeader, Dropdown, Input, Modal, PageHeader, Segmented, Sele
 import { createClient } from "@/lib/supabase/client";
 import { CurrentDate } from "@/components/ui/current-date";
 import { breakLabel } from "@/lib/breaks";
-import { formatDuration, formatIst, formatIstTime, statusLabel } from "@/lib/format";
+import { formatDuration, formatIst, formatIstTime, istToday, statusLabel } from "@/lib/format";
 import { useDeskTab } from "@/lib/use-desk-tab";
 import type { AdminAgentRow, AdminAgentsResponse, AdminCallbackRow, AdminDashboard, AdminLeadRow, AdminLeadsResponse, AgentLoginSession } from "@/lib/types";
 
@@ -62,6 +62,12 @@ export function AdminDesk({
   const [leadProduct, setLeadProduct] = useState("");
   const appliedLeadQuery = useRef("");
   const [leadSearching, setLeadSearching] = useState(false);
+  const [leadExporting, setLeadExporting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<"day" | "custom">("day");
+  const [exportDate, setExportDate] = useState(istToday());
+  const [exportFrom, setExportFrom] = useState(istToday());
+  const [exportTo, setExportTo] = useState(istToday());
   const [callbackRows, setCallbackRows] = useState(callbacks);
   const [todayFollowUps, setTodayFollowUps] = useState<AdminCallbackRow[]>(
     callbackScope === "today" && !callbackDate ? callbacks : [],
@@ -235,7 +241,67 @@ export function AdminDesk({
   async function changeAssigned(nextAssigned: boolean) {
     setLeadStatus("");
     setLeadProduct("");
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", "leads");
+    if (nextAssigned) url.searchParams.delete("assigned");
+    else url.searchParams.set("assigned", "0");
+    window.history.replaceState({ tab: "leads" }, "", `${url.pathname}${url.search}`);
     await loadLeads(1, nextAssigned, leadQuery, nextAssigned ? leadAgentId : "", "", "");
+  }
+
+  function openExport() {
+    const today = istToday();
+    setExportMode("day");
+    setExportDate(today);
+    setExportFrom(today);
+    setExportTo(today);
+    setExportOpen(true);
+  }
+
+  async function exportLeads() {
+    if (leadExporting) return;
+    const from = exportMode === "day" ? exportDate : exportFrom;
+    const to = exportMode === "day" ? exportDate : exportTo;
+    if (!from || !to) {
+      setError(exportMode === "custom" ? "Choose a From date and a To date." : "Choose an export date.");
+      return;
+    }
+    if (from > to) {
+      setError("From date must be on or before To date.");
+      return;
+    }
+    setLeadExporting(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({
+        assigned: String(assignedOnly),
+        query: leadQuery.trim(),
+        agent: assignedOnly ? leadAgentId : "",
+        status: leadStatus,
+        product: leadProduct,
+        from,
+        to,
+      });
+      const response = await fetch(`/api/admin/leads/export?${params.toString()}`);
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: string } | null;
+        throw new Error(payload?.error || "Could not export leads.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const rangeLabel = from === to ? from : `${from}-to-${to}`;
+      link.href = url;
+      link.download = assignedOnly ? `salesflow-leads-assigned-${rangeLabel}.csv` : `salesflow-leads-not-assigned-${rangeLabel}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setExportOpen(false);
+      setMessage("Leads exported.");
+    } catch (exportError) {
+      setError(exportError instanceof Error ? exportError.message : "Could not export leads.");
+    } finally {
+      setLeadExporting(false);
+    }
   }
 
   async function loadCallbacks(nextScope: string, nextDate: string) {
@@ -430,7 +496,16 @@ export function AdminDesk({
     if (tab === "leads") {
       return (
         <>
-          <PageHeader title="Leads" description="Track customer enquiries, assignments, and call progress. All times are in IST." />
+          <PageHeader
+            title="Leads"
+            description="Track customer enquiries, assignments, and call progress. All times are in IST."
+            actions={
+              <Button onClick={openExport} disabled={leadExporting || leadSearching}>
+                <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                Export
+              </Button>
+            }
+          />
           <DataTable
             compact
             rows={leadState.rows}
@@ -439,6 +514,7 @@ export function AdminDesk({
             toolbar={
               <>
                 <Segmented
+                  className="segmented-lg"
                   label="Lead assignment"
                   value={assignedOnly ? "assigned" : "unassigned"}
                   options={[
@@ -550,6 +626,64 @@ export function AdminDesk({
               },
             ]}
           />
+          <Modal
+            open={exportOpen}
+            onClose={() => { if (!leadExporting) setExportOpen(false); }}
+            title="Export leads"
+            description={exportMode === "custom" ? "Choose From and To dates. Only leads from that IST range are exported." : "Choose a date. Only leads from that IST day are exported."}
+          >
+            <form
+              className="space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void exportLeads();
+              }}
+            >
+              <Segmented
+                label="Export date range"
+                value={exportMode}
+                onChange={(mode) => {
+                  setExportMode(mode);
+                  if (mode === "custom") {
+                    setExportFrom(exportDate);
+                    setExportTo(exportDate);
+                  }
+                }}
+                options={[
+                  { value: "day", label: "Single day" },
+                  { value: "custom", label: "Custom" },
+                ]}
+              />
+              {exportMode === "day" ? (
+                <label className="block text-xs text-muted">
+                  Date
+                  <Input aria-label="Export date" className="mt-1" type="date" value={exportDate} onChange={(event) => setExportDate(event.target.value)} required />
+                </label>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs text-muted">
+                    From
+                    <Input aria-label="Export from date" className="mt-1" type="date" value={exportFrom} onChange={(event) => setExportFrom(event.target.value)} required />
+                  </label>
+                  <label className="block text-xs text-muted">
+                    To
+                    <Input aria-label="Export to date" className="mt-1" type="date" value={exportTo} onChange={(event) => setExportTo(event.target.value)} required />
+                  </label>
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" onClick={() => setExportOpen(false)} disabled={leadExporting}>Cancel</Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={leadExporting || (exportMode === "day" ? !exportDate : !exportFrom || !exportTo)}
+                  aria-busy={leadExporting}
+                >
+                  {leadExporting ? "Exporting..." : "Export"}
+                </Button>
+              </div>
+            </form>
+          </Modal>
           <Modal open={leadDetail !== null} onClose={() => setLeadDetail(null)} title={leadDetail?.name || "Customer"} description="Lead details · IST">
             {leadDetail ? (
               <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">

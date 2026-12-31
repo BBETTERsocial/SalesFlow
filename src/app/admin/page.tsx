@@ -35,7 +35,7 @@ export default async function AdminPage({
 
   const params = await searchParams;
   const tab = tabs.includes(params.tab as (typeof tabs)[number]) ? params.tab! : "db";
-  const assigned = params.assigned === "1";
+  const assigned = params.assigned !== "0";
   const callbackScope = params.scope === "past" ? "past" : "today";
   const callbackDate = params.date ?? "";
   const page = Math.max(1, Number(params.page ?? "1") || 1);

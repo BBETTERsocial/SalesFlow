@@ -223,14 +223,16 @@ export function Segmented<T extends string | number>({
   options,
   onChange,
   label,
+  className,
 }: {
   value: T;
   options: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
   label: string;
+  className?: string;
 }) {
   return (
-    <div className="segmented" role="group" aria-label={label}>
+    <div className={cx("segmented", className)} role="group" aria-label={label}>
       {options.map((option) => (
         <button key={String(option.value)} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
           {option.label}

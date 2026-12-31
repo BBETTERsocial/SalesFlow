@@ -750,6 +750,18 @@ a {
     color: var(--ink);
   }
 
+  .segmented.segmented-lg {
+    min-height: 42px;
+    padding: 4px;
+    gap: 3px;
+  }
+
+  .segmented.segmented-lg > button {
+    min-height: 34px;
+    padding: 6px 16px;
+    font-size: 14px;
+  }
+
   .data-table .sort-icon {
     opacity: 0.45;
     transition: opacity 150ms ease;

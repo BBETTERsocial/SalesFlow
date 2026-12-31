@@ -35,13 +35,14 @@ export const guides: Record<string, string[]> = {
     "Login and logout lists every sign-in and sign-out for today.",
   ],
   "admin-leads": [
-    "Use Assigned / Not Assigned to switch the lead list.",
+    "Leads opens on Assigned. Use Assigned / Not Assigned to switch the lead list.",
     "Filter leads by agent, status, or product. Choosing an agent shows that agent's assigned leads.",
     "Search finds a lead by name, full phone number, lead ID, product, or exact agent name such as Agent 1. Type at least 2 letters.",
     "Each lead keeps the product name with Name and Phone Number.",
     "Phone numbers are decrypted for Admin review.",
     "Start Time is when the agent first received the lead. End Time is when the last assignment was saved.",
     "Call Back Details show status and the scheduled date and time.",
+    "Export asks for a single IST day or a custom From and To range, then downloads the matching Assigned or Not Assigned leads, including search and filters.",
   ],
   "admin-callbacks": [
     "Today shows scheduled Call Backs and Not Answered retries due today.",
